@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "SmartHire — Week 1 API",
+    "name": "SmartHire — API (Microservices via Gateway)",
     "description": "SmartHire microservices — all requests go through the API GATEWAY (default http://localhost:8080). The gateway proxies /api/v1/{auth,candidates,jobs,applications}/* to each service.\n\nSETUP: File → Import → this file. Credentials live in the collection variables (recruiterEmail/recruiterPassword, candidateEmail/candidatePassword) — edit them under the collection's Variables tab.\n\nUSAGE: run 'Auth → Register recruiter', then 'Auth → Login as recruiter' (stores accessToken + refreshToken automatically). Every other request inherits Bearer auth. Set `baseUrl` if the gateway is not on http://localhost:8080.\n\nAPPLY FLOW: create a Candidate (Candidates folder) and a Job, publish the job (202 → Temporal drives it to 'ready'), then Apply (Applications). DEFAULT CREDS — recruiter: recruiter@example.com / password123 · candidate: user@example.com / password123. There is no pre-seeded user; register creates them.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -178,7 +178,7 @@
     },
     {
       "name": "Applications",
-      "description": "Apply as a candidate. Job must be published/ready first (publish it, then wait for the worker to move it to 'ready').",
+      "description": "Apply as a candidate. Preconditions (event-driven): (1) create the Candidate resource — the applications service learns of it via a Kafka candidate.* event; (2) create + publish a Job and wait until it reaches 'ready' — the applications service learns of it via a job.* event. Eligibility is checked against the applications service's own read-models, so allow a couple of seconds after those steps for the events to propagate (requires Kafka running).",
       "item": [
         {
           "name": "Apply to job (candidate)",

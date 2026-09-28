@@ -46,6 +46,8 @@ Every service = FastAPI app + its own PostgreSQL database + Alembic + `/health`
 (liveness) and `/ready` (dependency check). Shared cross-cutting code lives in
 `libs/smarthire_common`.
 
+![SmartHire architecture](architecture.svg)
+
 ### 2.1 Detailed component diagram
 
 ```mermaid

@@ -9,9 +9,11 @@ built as **fault-isolated microservices** in a monorepo (uv workspace).
 > running as its own deployable service with its own database, communicating over
 > **Kafka**. If one service goes down, the others keep working.
 
-Deep dives: [docs/microservices.md](docs/microservices.md) ·
-[docs/architecture.md](docs/architecture.md) ·
-[docs/week-2-implementation.md](docs/week-2-implementation.md)
+![SmartHire architecture](docs/architecture.svg)
+
+Deep dives: [docs/architecture.md](docs/architecture.md) ·
+[docs/microservices.md](docs/microservices.md) ·
+[docs/week-1-2-flows.md](docs/week-1-2-flows.md)
 
 ## Services
 
