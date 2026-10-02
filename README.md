@@ -66,7 +66,7 @@ Python 3.12 · FastAPI · SQLAlchemy 2 (async) · PostgreSQL · Alembic · Pydan
 
 ## Run locally
 
-Prerequisites: [uv](https://docs.astral.sh/uv/), Docker.
+Prerequisites: [uv](https://docs.astral.sh/uv/), Docker. 
 
 ```bash
 # 1. Generate the dev RS256 keypair (writes keys/, gitignored)

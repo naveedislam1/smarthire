@@ -118,6 +118,12 @@
   <path d="M 830 520 C 830 470, 825 420, 825 372" fill="none" stroke="#ef4444" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#arrowK)"/>
   <text x="720" y="410" font-size="10.5" fill="#b91c1c">consume job.* + candidate.* → read-models</text>
 
-  <text x="24" y="610" font-size="11" fill="#64748b">Solid black: HTTPS request path (client → gateway → service → its own DB).  Red: async Kafka events.  Blue: Temporal workflow.</text>
-  <text x="24" y="628" font-size="11" fill="#64748b">If one service is down, others keep working: auth is stateless (public-key verify), and applications applies from its local read-models.</text>
+  <!-- Outbox legend -->
+  <rect x="40" y="600" width="960" height="80" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1" stroke-dasharray="3 2"/>
+  <text x="52" y="620" font-size="11.5" font-weight="600" fill="#7c2d12">Transactional Outbox Pattern</text>
+  <text x="52" y="638" font-size="10.5" fill="#92400e">① Service writes domain state + stages event in outbox_events (same DB transaction)</text>
+  <text x="52" y="654" font-size="10.5" fill="#92400e">② Background outbox relay publishes pending events to Kafka</text>
+  <text x="52" y="670" font-size="10.5" fill="#92400e">③ Relay marks rows as published once broker acknowledges → no event loss during Kafka outages</text>
+
+  <text x="24" y="702" font-size="10" fill="#64748b">Solid black: HTTPS request path.  Solid red: event emissions via outbox relay.  Dashed red: consumption.  Blue: Temporal.</text>
 </svg>
