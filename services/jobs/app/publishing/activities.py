@@ -50,7 +50,7 @@ async def mark_job_ready(job_id: str) -> None:
         job = await _load(session, job_id)
         job.status = JobStatus.READY
         await session.commit()
-        await publish_job_upserted(publisher, job)
+        await publish_job_upserted(session, job)
 
 
 @activity.defn(name=MARK_FAILED)
@@ -59,4 +59,4 @@ async def mark_job_failed(job_id: str) -> None:
         job = await _load(session, job_id)
         job.status = JobStatus.FAILED
         await session.commit()
-        await publish_job_upserted(publisher, job)
+        await publish_job_upserted(session, job)

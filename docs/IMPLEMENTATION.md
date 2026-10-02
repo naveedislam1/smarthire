@@ -48,8 +48,16 @@ The one installed package; every service imports from it.
   (`event_id`/`type`/`occurred_at`/`data`); topic constants (`TOPIC_JOB`,
   `TOPIC_CANDIDATE`, `TOPIC_APPLICATION`) and type constants (`JOB_UPSERTED`,
   `CANDIDATE_UPSERTED`, `APPLICATION_CREATED`, …); `KafkaEventPublisher`
-  (fail-soft aiokafka producer with `start`/`stop`/`publish`); and `run_consumer`
-  (an auto-reconnecting consumer loop that dispatches envelopes to a handler).
+  (fail-soft aiokafka producer with `start`/`stop`/`publish` + `try_publish` to
+  support the outbox relay); `stage_event` helper; `run_outbox_relay` background
+  worker; and `run_consumer` (an auto-reconnecting consumer loop that dispatches
+  envelopes to a handler).
+- **`events/outbox.py`** — the transactional outbox: `OutboxEvent` ORM model,
+  `stage_event(session, topic, envelope)` to persist a JSON-safe envelope in the
+  same transaction as the business write, `relay_once(session_factory, publisher)`
+  to publish pending rows in a batch, and `run_outbox_relay(...)` to loop forever
+  until a shutdown signal is set. This ensures domain events are durable even if
+  Kafka is temporarily unavailable.
 - **`enums.py`** — `Role` (recruiter/candidate), shared for RBAC.
 - **`models.py`** — `UUIDMixin`, `TimestampMixin`.
 - **`pagination.py`** — `PaginationParams`, generic `Page[T]`.
@@ -85,11 +93,14 @@ Owns users; the only signer of JWTs.
 - **`models.py`** — `Candidate` (email unique) + one-to-one `CandidateProfile`
   (skills JSON, experience, resume_url, bio; cascade delete).
 - **`service.py`** — `register_candidate` (409 duplicate email), get/list/update/
-  delete, and profile upsert/get. Publishes `candidate.upserted` on create/update
-  and `candidate.deleted` on delete (so the applications read-model stays current).
+  delete, and profile upsert/get. It stages `candidate.upserted` and
+  `candidate.deleted` events through the transactional outbox instead of
+  publishing directly to Kafka.
 - **`events.py`** — a `KafkaEventPublisher` + `publish_candidate_*` helpers.
 - **`router.py`** — `/candidates` CRUD + `/{id}/profile`; login required; listing
   the candidate pool requires the recruiter role.
+- **`main.py`** — starts the Kafka producer and a background outbox relay task in
+  the lifespan so pending events are flushed reliably.
 
 ---
 
@@ -101,10 +112,12 @@ Owns jobs and runs the Temporal publishing workflow.
   `hiring_stages`, `status`, `recruiter_id` as a plain UUID, plus
   `structured_content` and `extracted_keywords` filled by the workflow).
 - **`service.py`** — `JobService`: create/get/list/update/delete and
-  `request_publish` (validates, sets `processing`). Publishes `job.upserted` /
-  `job.deleted`.
-- **`events.py`** — publisher + `publish_job_upserted(publisher, job)` helper used
-  by both the API and the workflow activities.
+  `request_publish` (validates, sets `processing`). Job state changes and
+  `job.upserted` / `job.deleted` events are staged in the outbox, not emitted
+  directly to Kafka.
+- **`events.py`** — helper `publish_job_upserted(...)` stages a job event using a
+  DB session when available; it falls back to a direct publisher call for legacy
+  callers. The app lifespan and worker both start the outbox relay.
 - **`publishing/`**
   - `content.py` — pure heuristics: `breakdown_description`, `extract_skills`,
     `extract_keywords` (no I/O, no GenAI).
@@ -116,8 +129,8 @@ Owns jobs and runs the Temporal publishing workflow.
     each retried; on failure → mark_failed then raise.
   - `temporal_client.py` — `JobPublisher` protocol + `TemporalPublisher` +
     `get_temporal_publisher` (tests substitute a fake).
-- **`worker.py`** — runnable Temporal worker (`python -m app.worker`); registers
-  the workflow + activities and starts the event publisher.
+- **`worker.py`** — starts the Temporal worker and the outbox relay so published
+  workflow events are forwarded to Kafka after the DB transaction commits.
 - **`router.py`** — `/jobs` CRUD; writes require recruiter; `POST /{id}/publish`
   sets `processing`, starts the workflow, returns **202**.
 
@@ -135,13 +148,14 @@ fault-isolation design.
   read-models **`JobRef`** (id + status) and **`CandidateRef`** (id).
 - **`repository.py`** — application CRUD + `get_for_pair` (duplicate),
   `count_active_for_candidate` (limit), and read-model getters.
-- **`service.py`** — `ApplicationService`: `apply` (eligibility via read-models →
-  duplicate/idempotency → limit → create), `advance_stage` (validated), `withdraw`.
-  Publishes `application.*`.
+- **`service.py`** — `ApplicationService`: `apply`, `advance_stage`, `withdraw`.
+  Application lifecycle events are staged in the transactional outbox in the same
+  DB transaction as the application state change, letting the relay publish them
+  after commit.
 - **`consumers.py`** — `handle_event` upserts/deletes `JobRef`/`CandidateRef` from
   `job.*`/`candidate.*`; `run_read_model_consumer` runs the Kafka loop.
-- **`main.py`** — starts the read-model consumer as a background task in the app
-  lifespan (so the service keeps its read-models current).
+- **`main.py`** — starts the background read-model consumer and the outbox relay
+  in the app lifespan so both event ingestion and event emission remain active.
 - **`router.py`** — `/applications`; apply/withdraw are candidate-only, stage
   changes recruiter-only; reads the `Idempotency-Key` header.
 
@@ -188,6 +202,15 @@ No cross-service foreign keys: services own their own data; links are UUIDs.
 ---
 
 ## 8. Event reference
+
+Envelope: `{event_id, type, occurred_at, data}`. Producers no longer publish
+inline; they write to a local `outbox_events` table in the same transaction as the
+state change, and a relay later forwards the event to Kafka. The relay is
+idempotent: it publishes only rows whose `published` flag is `false`, then flips
+that flag when the broker confirms the send.
+
+**Outbox table** (per producer service): `outbox_events` (`id`, `topic`,
+`event_id`, `type`, `payload`, `created_at`, `published`, `published_at`).
 
 | Topic | Type | Producer | Consumer → effect |
 | --- | --- | --- | --- |

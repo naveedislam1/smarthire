@@ -8,6 +8,7 @@ from smarthire_common.events import (
     TOPIC_CANDIDATE,
     EventEnvelope,
     KafkaEventPublisher,
+    stage_event,
 )
 from smarthire_common.exceptions import ConflictError, NotFoundError
 from smarthire_common.pagination import Page
@@ -67,7 +68,8 @@ class CandidateService:
     async def delete_candidate(self, candidate_id: uuid.UUID) -> None:
         candidate = await self._get_or_404(candidate_id)
         await self.repository.delete(candidate)
-        await self.publisher.publish(
+        await stage_event(
+            self.repository.session,
             TOPIC_CANDIDATE,
             EventEnvelope(type=CANDIDATE_DELETED, data={"id": str(candidate_id)}),
         )
@@ -98,7 +100,8 @@ class CandidateService:
         return candidate
 
     async def _publish_upserted(self, candidate_id: uuid.UUID) -> None:
-        await self.publisher.publish(
+        await stage_event(
+            self.repository.session,
             TOPIC_CANDIDATE,
             EventEnvelope(type=CANDIDATE_UPSERTED, data={"id": str(candidate_id)}),
         )

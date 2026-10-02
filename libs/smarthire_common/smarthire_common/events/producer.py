@@ -43,3 +43,21 @@ class KafkaEventPublisher:
             )
         except Exception as exc:
             logger.warning("Failed to publish %s: %s", envelope.type, exc)
+
+    async def try_publish(self, topic: str, envelope: EventEnvelope) -> bool:
+        """Attempt to publish and return True on success, False on failure.
+
+        This variant is used by an outbox relay which needs an explicit
+        success/failure signal to mark persisted outbox rows as published.
+        """
+        if self._producer is None:
+            logger.warning("Kafka unavailable; cannot publish event %s", envelope.type)
+            return False
+        try:
+            await self._producer.send_and_wait(
+                topic, envelope.model_dump_json().encode()
+            )
+            return True
+        except Exception as exc:
+            logger.warning("Failed to publish %s: %s", envelope.type, exc)
+            return False
