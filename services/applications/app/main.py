@@ -18,6 +18,8 @@ from app.consumers import run_read_model_consumer
 from app.database import engine
 from app.events import publisher
 from app.router import router as applications_router
+from smarthire_common.events import run_outbox_relay
+from app.database import SessionFactory
 
 logger = get_logger(__name__)
 
@@ -29,11 +31,20 @@ async def lifespan(_: FastAPI):
     consumer_task = asyncio.create_task(
         run_read_model_consumer(settings.kafka_bootstrap_servers)
     )
+    # start outbox relay for staged application events
+    stop_event = None
+    try:
+        stop_event = asyncio.Event()
+        asyncio.create_task(run_outbox_relay(SessionFactory, publisher, shutdown_event=stop_event))
+    except Exception:
+        logger.exception("Failed to start outbox relay in applications service")
     logger.info("Starting %s (+ read-model consumer)", settings.service_name)
     yield
     consumer_task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await consumer_task
+    if stop_event is not None:
+        stop_event.set()
     await publisher.stop()
     await engine.dispose()
 

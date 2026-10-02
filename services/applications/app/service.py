@@ -17,6 +17,7 @@ from smarthire_common.events import (
     EventEnvelope,
     KafkaEventPublisher,
 )
+from smarthire_common.events import stage_event
 from smarthire_common.exceptions import ConflictError, NotFoundError, ValidationError
 from smarthire_common.pagination import Page
 
@@ -142,7 +143,10 @@ class ApplicationService:
         return application
 
     async def _publish(self, event_type: str, application: Application) -> None:
-        await self.publisher.publish(
+        # Stage application events in the transactional outbox using the
+        # repository session so they are committed together with the state.
+        await stage_event(
+            self.repository.session,
             TOPIC_APPLICATION,
             EventEnvelope(
                 type=event_type,

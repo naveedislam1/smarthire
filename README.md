@@ -56,6 +56,7 @@ Full component + sequence diagrams: [docs/architecture.md](docs/architecture.md#
   it keeps accepting applications even when Jobs or Candidates is down.
 - **Gateway circuit breakers** — a failing upstream trips only its own breaker
   (fast 503 on those routes); the gateway and other routes stay healthy.
+- **Transactional outbox** — each service stages domain events in its own `outbox_events` table before committing state, then a background relay publishes them to Kafka and marks them sent. This preserves event delivery across transient Kafka outages without making the request path slower or brittle.
 
 ## Tech stack
 

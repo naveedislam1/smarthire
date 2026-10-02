@@ -15,6 +15,8 @@ from app.publishing.activities import (
     mark_job_ready,
 )
 from app.publishing.workflows import JobPublishingWorkflow
+from smarthire_common.events import run_outbox_relay
+from app.database import SessionFactory
 
 logger = get_logger(__name__)
 
@@ -22,6 +24,12 @@ logger = get_logger(__name__)
 async def main() -> None:
     configure_logging(settings.log_level)
     await publisher.start()  # activities emit job.* events on ready/failed
+    # start outbox relay for events staged by activities
+    relay_task = None
+    try:
+        relay_task = asyncio.create_task(run_outbox_relay(SessionFactory, publisher))
+    except Exception:
+        logger.exception("Failed to start outbox relay in worker")
     client = await Client.connect(
         settings.temporal_host, namespace=settings.temporal_namespace
     )
@@ -38,6 +46,9 @@ async def main() -> None:
     )
     logger.info("Jobs worker started on task queue '%s'", settings.temporal_task_queue)
     await worker.run()
+    # worker.run() is long-lived; ensure relay is cancelled on exit
+    if relay_task is not None:
+        relay_task.cancel()
 
 
 if __name__ == "__main__":

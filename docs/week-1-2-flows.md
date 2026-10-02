@@ -61,30 +61,30 @@ sequenceDiagram
 flowchart TD
   R1["POST /candidates (auth)"] --> R2{"email already exists?"}
   R2 -- yes --> R2e["409 duplicate"]
-  R2 -- no --> R3["insert candidate"] --> R4["emit candidate.upserted → Kafka"]
-  U1["PATCH /candidates/{id}"] --> U2["update"] --> U3["emit candidate.upserted"]
+  R2 -- no --> R3["insert candidate + commit"] --> R4["stage candidate.upserted in outbox"]
+  U1["PATCH /candidates/{id}"] --> U2["update + commit"] --> U3["stage candidate.upserted in outbox"]
   P1["PUT /candidates/{id}/profile"] --> P2["create-or-update the 1:1 profile"]
-  D1["DELETE /candidates/{id}"] --> D2["delete (cascades profile)"] --> D3["emit candidate.deleted"]
+  D1["DELETE /candidates/{id}"] --> D2["delete (cascades profile) + commit"] --> D3["stage candidate.deleted in outbox"]
   L1["GET /candidates (recruiter) · GET /candidates/{id} · GET .../profile"]
 ```
 
-- `candidates` (email unique) + `candidate_profiles` (1:1, skills/experience/
-  resume_url/bio). Listing the pool is recruiter-only; the rest need login.
+- `candidates` stores the canonical record; the outbox row is committed in the
+  same DB transaction, then the relay publishes the `candidate.*` envelope to Kafka.
 
 ## 1.3 Job management (jobs)
 
 ```mermaid
 flowchart TD
-  J1["POST /jobs (recruiter)"] --> J2["insert job, status=draft, recruiter_id from token"] --> J3["emit job.upserted(draft)"]
-  E1["PATCH /jobs/{id} (recruiter)"] --> E2["update"] --> E3["emit job.upserted"]
+  J1["POST /jobs (recruiter)"] --> J2["insert job, status=draft, recruiter_id from token + commit"] --> J3["stage job.upserted(draft) in outbox"]
+  E1["PATCH /jobs/{id} (recruiter)"] --> E2["update + commit"] --> E3["stage job.upserted in outbox"]
   G1["GET /jobs (+status_filter) · GET /jobs/{id} (auth)"]
-  X1["DELETE /jobs/{id} (recruiter)"] --> X2["delete"] --> X3["emit job.deleted"]
+  X1["DELETE /jobs/{id} (recruiter)"] --> X2["delete + commit"] --> X3["stage job.deleted in outbox"]
   PUB["POST /jobs/{id}/publish → see Week 2 ①"]
 ```
 
-- `jobs` holds title/description/location/employment_type, `required_skills`,
-  `hiring_stages`, `status`, `recruiter_id` (plain UUID). Writes are
-  recruiter-only; reads need login. "Basic posting" = create as `draft`.
+- The outbox keeps the database and event stream consistent: job mutations are
+  committed atomically with their outbox entries, and the relay publishes the
+  pending Kafka message later.
 
 ---
 
@@ -107,9 +107,13 @@ flowchart TD
   W2 --> W3["mark_job_ready → status = ready"]
   W1 -. fails after retries .-> WF["mark_job_failed → status = failed"]
   W2 -. fails .-> WF
-  W3 --> EV1["emit job.upserted(ready) → Kafka"]
+  W3 --> EV1["stage job.upserted(ready) in outbox"]
   WF --> EV1
 ```
+
+- `mark_job_ready` and `mark_job_failed` write the DB transition and stage the
+  corresponding event in the outbox, so Stage transitions remain durable even if
+  Kafka is briefly unavailable.
 
 ## 2.2 Candidate application workflow (applications)
 
@@ -129,11 +133,11 @@ flowchart TD
   A4 -- yes --> A4c["409 duplicate"]
   A4 -- no --> A5{"active applications < limit?"}
   A5 -- no --> A5e["422 limit reached"]
-  A5 -- yes --> A6["create application status=applied + stage_history"] --> A7["emit application.created"]
+  A5 -- yes --> A6["create application status=applied + stage_history + commit"] --> A7["stage application.created in outbox"]
   S1["PATCH /applications/{id}/stage (recruiter)"] --> S2{"valid transition?"}
   S2 -- no --> S2e["422 invalid transition"]
-  S2 -- yes --> S3["update status + stage_history → emit application.stage_changed"]
-  Wd["POST /applications/{id}/withdraw (candidate)"] --> Wd2["status=withdrawn → emit application.withdrawn"]
+  S2 -- yes --> S3["update status + stage_history + commit → stage application.stage_changed in outbox"]
+  Wd["POST /applications/{id}/withdraw (candidate)"] --> Wd2["status=withdrawn + commit → stage application.withdrawn in outbox"]
 ```
 
 - Stage machine: `applied → screening → interview → offer → hired`, plus
@@ -158,21 +162,21 @@ sequenceDiagram
   Rec->>G: register + login (recruiter)
   G->>AU: → tokens
   Rec->>G: POST /candidates
-  G->>CA: create → candidate.upserted
-  CA->>K: candidate.upserted
+  G->>CA: create → candidate row + outbox entry
+  CA->>K: outbox relay publishes candidate.upserted
   K->>AP: upsert candidate_refs
   Rec->>G: POST /jobs  then  POST /jobs/{id}/publish
   G->>JO: create (draft) → publish (processing, 202)
   JO->>JO: Temporal: breakdown → extract → ready
-  JO->>K: job.upserted(ready)
+  JO->>K: outbox relay publishes job.upserted(ready)
   K->>AP: upsert job_refs(ready)
   Cand->>G: register + login (candidate)
   G->>AU: → tokens
   Cand->>G: POST /applications {job_id, candidate_id}
   G->>AP: eligibility via read-models → 201 applied
-  AP->>K: application.created
+  AP->>K: outbox relay publishes application.created
   Rec->>G: PATCH /applications/{id}/stage (screening → …)
-  G->>AP: validated transition → application.stage_changed
+  G->>AP: validated transition → outbox stage change
 ```
 
 This is the complete Week 1–2 lifecycle: **auth → candidate & job management →

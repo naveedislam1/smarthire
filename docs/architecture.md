@@ -125,11 +125,16 @@ domain, and no cross-service JOINs. IDs that point at other services
 HTTP → gateway → router → service → repository → (its own) PostgreSQL
                             │
                             ├─ raises SmartHireError → JSON error (handler)
-                            └─ publishes domain events → Kafka (fail-soft)
+                            ├─ writes business state + stages domain events in `outbox_events`
+                            └─ background outbox relay publishes to Kafka and marks rows as sent
 ```
 
 Each service keeps the same layering: **router** (HTTP + access control),
-**service** (business rules), **repository** (SQL), **models** (ORM).
+**service** (business rules), **repository** (SQL), **models** (ORM). Eventing is
+now transactional: when a service updates its own DB, it also inserts the domain
+`EventEnvelope` into a local `outbox_events` table in the same transaction. A
+background relay later publishes the pending rows to Kafka and marks them
+`published` once the broker acknowledges them.
 
 ## 5. Authentication & authorization (RS256)
 
@@ -175,11 +180,16 @@ extraction are **heuristic (no GenAI)** — GenAI is Part B (Weeks 4–5).
 
 - Topics: `candidate-events`, `job-events`, `application-events`. Every message is
   an `EventEnvelope` (`event_id`, `type`, `occurred_at`, `data`).
+- Producers do not publish directly inside the request path. Instead they call
+  `stage_event(session, topic, envelope)` within the same DB transaction that
+  writes the domain change. The database stores the event in `outbox_events` and
+  the relay loop publishes it asynchronously to Kafka.
 - The **applications** service consumes `job.upserted`/`job.deleted` and
   `candidate.upserted`/`candidate.deleted` into local `job_refs`/`candidate_refs`
   tables. Handlers are **idempotent** (upsert/delete by id), so redelivery is safe.
 - The producer/consumer are **fail-soft**: a Kafka outage degrades eventing
-  (read-models go stale) but never crashes a service.
+  (read-models go stale) but never crashes a service. The outbox also protects
+  the write path from losing domain events during a transient broker outage.
 - Trade-off: **eventual consistency** — a just-published job may take a moment to
   become applyable. Acceptable for this domain.
 

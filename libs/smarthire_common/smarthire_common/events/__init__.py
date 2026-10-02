@@ -41,6 +41,11 @@ class EventEnvelope(BaseModel):
 
 from smarthire_common.events.consumer import run_consumer  # noqa: E402
 from smarthire_common.events.producer import KafkaEventPublisher  # noqa: E402
+from smarthire_common.events.outbox import (
+    OutboxEvent,
+    stage_event,
+    run_outbox_relay,
+)  # noqa: E402
 
 __all__ = [
     "EventEnvelope",
@@ -56,4 +61,7 @@ __all__ = [
     "APPLICATION_CREATED",
     "APPLICATION_STAGE_CHANGED",
     "APPLICATION_WITHDRAWN",
+    "OutboxEvent",
+    "stage_event",
+    "run_outbox_relay",
 ]

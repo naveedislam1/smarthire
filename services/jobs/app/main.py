@@ -11,6 +11,8 @@ from app.config import settings
 from app.database import engine
 from app.events import publisher
 from app.router import router as jobs_router
+from smarthire_common.events import run_outbox_relay
+from app.database import SessionFactory
 
 logger = get_logger(__name__)
 
@@ -20,7 +22,18 @@ async def lifespan(_: FastAPI):
     configure_logging(settings.log_level)
     await publisher.start()
     logger.info("Starting %s", settings.service_name)
+    # start outbox relay background task
+    stop_event = None
+    try:
+        import asyncio
+
+        stop_event = asyncio.Event()
+        asyncio.create_task(run_outbox_relay(SessionFactory, publisher, shutdown_event=stop_event))
+    except Exception:
+        logger.exception("Failed to start outbox relay")
     yield
+    if stop_event is not None:
+        stop_event.set()
     await publisher.stop()
     await engine.dispose()
 
