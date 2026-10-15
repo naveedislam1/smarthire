@@ -31,13 +31,24 @@ class CandidateService:
         self.repository = repository
         self.publisher = publisher
 
-    async def register_candidate(self, payload: CandidateCreate) -> CandidateRead:
+    async def register_candidate(
+        self, payload: CandidateCreate, *, user_id: uuid.UUID
+    ) -> CandidateRead:
+        # The candidate record is keyed by the authenticated user's id: a
+        # candidate "owns" exactly the record whose id is their user_id. This is
+        # what makes ownership checks a simple `candidate_id == user_id` compare,
+        # with no cross-service lookup.
+        if await self.repository.get(user_id) is not None:
+            raise ConflictError("A candidate record already exists for this user.")
         if await self.repository.get_by_email(payload.email) is not None:
             raise ConflictError(
                 f"A candidate with email {payload.email} already exists."
             )
         candidate = Candidate(
-            email=payload.email, full_name=payload.full_name, phone=payload.phone
+            id=user_id,
+            email=payload.email,
+            full_name=payload.full_name,
+            phone=payload.phone,
         )
         candidate = await self.repository.create(candidate)
         await self._publish_upserted(candidate.id)

@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from smarthire_common.enums import Role
 from smarthire_common.pagination import Page, PaginationParams
+from smarthire_common.security import CurrentIdentity, ensure_owner
 
 from app.dependencies import get_candidate_service, security
 from app.schemas import (
@@ -24,13 +25,23 @@ router = APIRouter(
 )
 
 ServiceDep = Annotated[CandidateService, Depends(get_candidate_service)]
+IdentityDep = Annotated[CurrentIdentity, Depends(security.get_current_identity)]
+
+# Recruiters may read any candidate (the pool); writes are owner-only.
+_READ_ROLES = (Role.RECRUITER,)
 
 
-@router.post("", response_model=CandidateRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CandidateRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(security.require_role(Role.CANDIDATE))],
+)
 async def register_candidate(
-    payload: CandidateCreate, service: ServiceDep
+    payload: CandidateCreate, service: ServiceDep, identity: IdentityDep
 ) -> CandidateRead:
-    return await service.register_candidate(payload)
+    # A candidate self-registers; the record is keyed by their user id.
+    return await service.register_candidate(payload, user_id=identity.user_id)
 
 
 @router.get(
@@ -47,31 +58,46 @@ async def list_candidates(
 
 
 @router.get("/{candidate_id}", response_model=CandidateRead)
-async def get_candidate(candidate_id: uuid.UUID, service: ServiceDep) -> CandidateRead:
+async def get_candidate(
+    candidate_id: uuid.UUID, service: ServiceDep, identity: IdentityDep
+) -> CandidateRead:
+    ensure_owner(identity, candidate_id, allow_roles=_READ_ROLES)
     return await service.get_candidate(candidate_id)
 
 
 @router.patch("/{candidate_id}", response_model=CandidateRead)
 async def update_candidate(
-    candidate_id: uuid.UUID, payload: CandidateUpdate, service: ServiceDep
+    candidate_id: uuid.UUID,
+    payload: CandidateUpdate,
+    service: ServiceDep,
+    identity: IdentityDep,
 ) -> CandidateRead:
+    ensure_owner(identity, candidate_id)  # owner-only (no recruiter write)
     return await service.update_candidate(candidate_id, payload)
 
 
 @router.delete("/{candidate_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_candidate(candidate_id: uuid.UUID, service: ServiceDep) -> None:
+async def delete_candidate(
+    candidate_id: uuid.UUID, service: ServiceDep, identity: IdentityDep
+) -> None:
+    ensure_owner(identity, candidate_id)
     await service.delete_candidate(candidate_id)
 
 
 @router.put("/{candidate_id}/profile", response_model=CandidateProfileRead)
 async def upsert_profile(
-    candidate_id: uuid.UUID, payload: CandidateProfileUpsert, service: ServiceDep
+    candidate_id: uuid.UUID,
+    payload: CandidateProfileUpsert,
+    service: ServiceDep,
+    identity: IdentityDep,
 ) -> CandidateProfileRead:
+    ensure_owner(identity, candidate_id)
     return await service.upsert_profile(candidate_id, payload)
 
 
 @router.get("/{candidate_id}/profile", response_model=CandidateProfileRead)
 async def get_profile(
-    candidate_id: uuid.UUID, service: ServiceDep
+    candidate_id: uuid.UUID, service: ServiceDep, identity: IdentityDep
 ) -> CandidateProfileRead:
+    ensure_owner(identity, candidate_id, allow_roles=_READ_ROLES)
     return await service.get_profile(candidate_id)

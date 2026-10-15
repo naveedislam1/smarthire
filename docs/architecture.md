@@ -149,6 +149,15 @@ background relay later publishes the pending rows to Kafka and marks them
   proxies the `Authorization` header; each service enforces its own rules
   (defence in depth).
 - **Passwords** are Argon2id (`pwdlib`), stored only by auth.
+- **Ownership checks (alongside roles).** Role answers *what* you may do;
+  ownership answers *whose* data you may touch. A candidate's record is **keyed by
+  their user id** (`candidate.id == auth user_id`), so the applicant's
+  `candidate_id` equals their token `sub`. The shared helper
+  `security.ensure_owner(identity, owner_id, allow_roles=...)` enforces this:
+  candidates may only read/modify their **own** candidate record, profile and
+  applications (apply/get/list/withdraw), while recruiters keep read access to the
+  candidate pool and drive stage transitions. Because the applicant id *is* the
+  user id, the check needs no cross-service lookup.
 
 ## 6. Workflows
 
@@ -252,6 +261,11 @@ shared venv; only `smarthire_common` is installed as an importable package.
 
 New Week 3–5 capabilities land as **new services** consuming existing events —
 without modifying the current ones, which is the payoff of the event-driven split.
+
+**Next phase focus:** hardening the async backbone — **event delivery, retry
+handling, outage recovery and observability** (OTel/Prometheus/Jaeger).
+(Ownership checks alongside roles are now implemented — see
+[§5](#5-authentication--authorization-rs256).)
 
 ## 13. Sequence diagrams
 

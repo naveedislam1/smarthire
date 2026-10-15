@@ -92,6 +92,14 @@ uv run ruff check libs services
 cd services/auth         && uv run pytest   # and candidates / jobs / applications / gateway
 ```
 
+## Limitations & next steps
+
+**Ownership checks** now run alongside role checks, so candidates can only access
+and manage their *own* profiles and applications (a candidate record is keyed by
+the owner's user id; `security.ensure_owner(...)` enforces it, recruiters keep
+read access to the pool). **Event delivery, retry handling, outage recovery and
+observability** will be the focus of the next phase.
+
 ## Roadmap
 
 | Week | Focus | Status |

@@ -9,6 +9,7 @@ import uuid
 from datetime import UTC, datetime
 
 from smarthire_common.config import BaseServiceSettings
+from smarthire_common.enums import Role
 from smarthire_common.events import (
     APPLICATION_CREATED,
     APPLICATION_STAGE_CHANGED,
@@ -16,10 +17,11 @@ from smarthire_common.events import (
     TOPIC_APPLICATION,
     EventEnvelope,
     KafkaEventPublisher,
+    stage_event,
 )
-from smarthire_common.events import stage_event
 from smarthire_common.exceptions import ConflictError, NotFoundError, ValidationError
 from smarthire_common.pagination import Page
+from smarthire_common.security import CurrentIdentity, ensure_owner
 
 from app.enums import APPLICATION_TRANSITIONS, ApplicationStatus
 from app.models import Application
@@ -47,7 +49,12 @@ class ApplicationService:
         candidate_id: uuid.UUID,
         *,
         idempotent: bool = False,
+        identity: CurrentIdentity,
     ) -> ApplicationRead:
+        # Ownership: a candidate may only apply as themselves (candidate_id is
+        # the applicant's user id). The route already restricts this to the
+        # candidate role, so there is no recruiter bypass here.
+        ensure_owner(identity, candidate_id)
         # Eligibility checked against local read-models (resilient to Jobs/
         # Candidates downtime).
         if await self.repository.get_candidate_ref(candidate_id) is None:
@@ -81,8 +88,12 @@ class ApplicationService:
         await self._publish(APPLICATION_CREATED, application)
         return ApplicationRead.model_validate(application)
 
-    async def get(self, application_id: uuid.UUID) -> ApplicationRead:
-        return ApplicationRead.model_validate(await self._get_or_404(application_id))
+    async def get(
+        self, application_id: uuid.UUID, *, identity: CurrentIdentity
+    ) -> ApplicationRead:
+        application = await self._get_or_404(application_id)
+        ensure_owner(identity, application.candidate_id, allow_roles=(Role.RECRUITER,))
+        return ApplicationRead.model_validate(application)
 
     async def list(
         self,
@@ -92,7 +103,11 @@ class ApplicationService:
         job_id: uuid.UUID | None = None,
         candidate_id: uuid.UUID | None = None,
         status: ApplicationStatus | None = None,
+        identity: CurrentIdentity,
     ) -> Page[ApplicationRead]:
+        # Candidates only ever see their own applications; recruiters see all.
+        if identity.role == Role.CANDIDATE:
+            candidate_id = identity.user_id
         items, total = await self.repository.list(
             limit=limit, offset=offset, job_id=job_id, candidate_id=candidate_id, status=status
         )
@@ -117,8 +132,12 @@ class ApplicationService:
         await self._publish(APPLICATION_STAGE_CHANGED, application)
         return ApplicationRead.model_validate(application)
 
-    async def withdraw(self, application_id: uuid.UUID) -> ApplicationRead:
+    async def withdraw(
+        self, application_id: uuid.UUID, *, identity: CurrentIdentity
+    ) -> ApplicationRead:
         application = await self._get_or_404(application_id)
+        # Owner-only: a candidate withdraws their own application.
+        ensure_owner(identity, application.candidate_id)
         if application.status in {
             ApplicationStatus.HIRED,
             ApplicationStatus.REJECTED,

@@ -29,6 +29,7 @@ import pytest  # noqa: E402
 import pytest_asyncio  # noqa: E402
 from app.database import Base, get_db  # noqa: E402
 from app.events import get_publisher  # noqa: E402
+from app.main import create_app  # noqa: E402
 from app.models import CandidateRef, JobRef  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 from smarthire_common.security import create_access_token  # noqa: E402
@@ -37,8 +38,6 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
     async_sessionmaker,
     create_async_engine,
 )
-
-from app.main import create_app  # noqa: E402
 
 
 class FakePublisher:
@@ -49,9 +48,9 @@ class FakePublisher:
         self.events.append((topic, envelope))
 
 
-def make_token(role: str) -> str:
+def make_token(role: str, subject: str | None = None) -> str:
     return create_access_token(
-        subject=str(uuid.uuid4()),
+        subject=subject or str(uuid.uuid4()),
         role=role,
         private_key=_PRIVATE_PEM,
         algorithm="RS256",
@@ -94,8 +93,10 @@ async def seed_job(db_session: AsyncSession, status: str = "ready") -> uuid.UUID
     return jid
 
 
-async def seed_candidate(db_session: AsyncSession) -> uuid.UUID:
-    cid = uuid.uuid4()
+async def seed_candidate(
+    db_session: AsyncSession, cid: uuid.UUID | None = None
+) -> uuid.UUID:
+    cid = cid or uuid.uuid4()
     db_session.add(CandidateRef(id=cid))
     await db_session.commit()
     return cid
@@ -104,6 +105,13 @@ async def seed_candidate(db_session: AsyncSession) -> uuid.UUID:
 @pytest.fixture
 def candidate_headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {make_token('candidate')}"}
+
+
+@pytest.fixture
+def candidate_user() -> tuple[uuid.UUID, dict[str, str]]:
+    """A candidate identity whose user_id == candidate_id (ownership model)."""
+    uid = uuid.uuid4()
+    return uid, {"Authorization": f"Bearer {make_token('candidate', str(uid))}"}
 
 
 @pytest.fixture

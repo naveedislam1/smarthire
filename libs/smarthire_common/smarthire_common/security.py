@@ -97,6 +97,26 @@ class CurrentIdentity(BaseModel):
     role: Role
 
 
+def ensure_owner(
+    identity: "CurrentIdentity",
+    owner_id: uuid.UUID,
+    *,
+    allow_roles: tuple[Role, ...] = (),
+) -> None:
+    """Authorize an action on a resource owned by ``owner_id``.
+
+    Passes if the caller holds one of ``allow_roles`` (e.g. a recruiter viewing
+    the candidate pool) **or** is the owner (``identity.user_id == owner_id``).
+    Otherwise raises ``ForbiddenError``. Role checks answer *what* you may do;
+    this answers *whose* data you may touch.
+    """
+    if identity.role in allow_roles:
+        return
+    if identity.user_id == owner_id:
+        return
+    raise ForbiddenError("You can only access your own resources.")
+
+
 @dataclass
 class Security:
     """Bundle of a service's auth dependencies, built from its public key."""
