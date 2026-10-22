@@ -34,14 +34,13 @@ import app.models  # noqa: E402,F401
 import pytest  # noqa: E402
 import pytest_asyncio  # noqa: E402
 from app.database import Base, get_db  # noqa: E402
+from app.main import create_app  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 from sqlalchemy.ext.asyncio import (  # noqa: E402
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-
-from app.main import create_app  # noqa: E402
 
 
 @pytest_asyncio.fixture

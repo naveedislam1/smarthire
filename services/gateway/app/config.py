@@ -31,6 +31,10 @@ class GatewaySettings(BaseSettings):
     rate_limit_enabled: bool = True
     rate_limit_per_minute: int = 120
 
+    # Observability
+    otel_exporter_otlp_endpoint: str | None = None
+    otel_enabled: bool = True
+
 
 @lru_cache
 def get_settings() -> GatewaySettings:

@@ -28,6 +28,13 @@ class BaseServiceSettings(BaseSettings):
     # --- Kafka (event backbone) ---
     kafka_bootstrap_servers: str = "localhost:9092"
 
+    # --- Observability ---
+    # When set, traces are exported (OTLP/gRPC) to this endpoint (the collector).
+    # Unset (the default, e.g. in tests) disables the exporter but keeps
+    # instrumentation + the Prometheus /metrics endpoint working locally.
+    otel_exporter_otlp_endpoint: str | None = None
+    otel_enabled: bool = True
+
     # --- JWT (RS256, asymmetric) ---
     # Verifiers need only the public key. The auth service additionally sets the
     # private key to sign tokens. Provide either an inline PEM or a file path.

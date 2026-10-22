@@ -10,6 +10,7 @@ Run: uv run uvicorn app.main:app --port 8080
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from smarthire_common.logging import configure_logging, get_logger
+from smarthire_common.observability import setup_telemetry
 
 from app.config import settings
 from app.proxy import Upstream, forward
@@ -23,6 +24,15 @@ _PROXY_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"]
 def create_app() -> FastAPI:
     configure_logging(settings.log_level)
     app = FastAPI(title=settings.service_name, version="0.1.0")
+    # No DB engine at the edge; httpx instrumentation propagates trace context
+    # (W3C traceparent) to upstreams so a request is traced end-to-end.
+    setup_telemetry(
+        app,
+        service_name=settings.service_name,
+        otlp_endpoint=settings.otel_exporter_otlp_endpoint,
+        engine=None,
+        enabled=settings.otel_enabled,
+    )
 
     # One upstream (with its own breaker) per extracted service, so a failure in
     # one service trips only its own breaker.
