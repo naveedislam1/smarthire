@@ -20,6 +20,7 @@ class GatewaySettings(BaseSettings):
     scoring_service_url: str = "http://localhost:8005"
     notifications_service_url: str = "http://localhost:8006"
     analytics_service_url: str = "http://localhost:8007"
+    search_service_url: str = "http://localhost:8008"
 
     # Resilience
     request_timeout_seconds: float = 5.0

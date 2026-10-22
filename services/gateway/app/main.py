@@ -45,6 +45,7 @@ def create_app() -> FastAPI:
         "scores": Upstream("scoring", settings.scoring_service_url),
         "notifications": Upstream("notifications", settings.notifications_service_url),
         "analytics": Upstream("analytics", settings.analytics_service_url),
+        "search": Upstream("search", settings.search_service_url),
     }
 
     @app.get("/health", tags=["meta"])
