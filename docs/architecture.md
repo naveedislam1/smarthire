@@ -114,6 +114,9 @@ cross-service database links exist.
 | **candidates** | 8002 | `candidates` (candidates, profiles) | candidate + profile CRUD | `candidate.*` | — |
 | **jobs** (+ worker) | 8003 | `jobs` (jobs) | job CRUD + Temporal publishing (`processing → ready`) | `job.*` | — |
 | **applications** | 8004 | `applications` (applications + `job_refs`/`candidate_refs` read-models) | apply, stage transitions, withdraw | `application.*` | `job.*`, `candidate.*` |
+| **scoring** | 8005 | `scoring` (+ read-models) | skills-match scoring on apply | `application.scored` | `candidate.*`, `job.*`, `application.*` |
+| **notifications** | 8006 | `notifications` | per-candidate notifications (email-sim) | — | `application.*` |
+| **analytics** | 8007 | `analytics` (fact tables) | Part A metrics (`/analytics/metrics`) | — | all topics |
 
 **Database per service** is the backbone of fault isolation: no shared DB failure
 domain, and no cross-service JOINs. IDs that point at other services
@@ -255,7 +258,7 @@ shared venv; only `smarthire_common` is installed as an importable package.
 | 1 | Foundation + job/candidate management | ✅ (services) |
 | 2 | Application workflow + Temporal publishing | ✅ (services) |
 | — | Microservices decomposition (fault isolation) | ✅ |
-| 3 | Kafka events · background workers · observability | events ✅; `notifications`/`scoring`/`analytics` + OTel/Prometheus/Jaeger next |
+| 3 | Background workers (`scoring`/`notifications`/`analytics`) + observability (OTel/Prometheus/Grafana/Jaeger) | ✅ (see [week-3-implementation.md](week-3-implementation.md)) |
 | 4 | Embeddings + semantic search | planned (`search` service, vector DB) |
 | 5 | AI assistant + recommendations | planned (`ai-assistant` service, LangGraph) |
 

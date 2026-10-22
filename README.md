@@ -24,9 +24,16 @@ Deep dives: [docs/architecture.md](docs/architecture.md) ·
 | **candidates** | 8002 | candidates | Candidate + profile management; emits `candidate.*` events |
 | **jobs** (+ Temporal worker) | 8003 | jobs | Job management + publishing workflow (`processing → ready`); emits `job.*` events |
 | **applications** | 8004 | applications | Apply workflow (duplicate/eligibility/limit/idempotency, stage tracking); keeps local read-models from `job.*`/`candidate.*`; emits `application.*` |
+| **scoring** | 8005 | scoring | On `application.created`, computes a skills-match score from local read-models; emits `application.scored` |
+| **notifications** | 8006 | notifications | Consumes `application.*`; records a notification per candidate ("Application received", stage updates) |
+| **analytics** | 8007 | analytics | Consumes all events into idempotent fact tables; `GET /analytics/metrics` (recruiter-only) |
 
-Shared code (config, async DB, RS256 security, Kafka events, errors) lives in
-`libs/smarthire_common`.
+Shared code (config, async DB, RS256 security, Kafka events, observability,
+errors) lives in `libs/smarthire_common`.
+
+**Observability:** every service exports OpenTelemetry traces → **Jaeger**
+(:16686), exposes Prometheus `/metrics` → **Prometheus** (:9090) + **Grafana**
+(:3000), and logs structured JSON with trace correlation.
 
 ## Architecture at a glance
 
@@ -94,19 +101,21 @@ cd services/auth         && uv run pytest   # and candidates / jobs / applicatio
 
 ## Limitations & next steps
 
-**Ownership checks** now run alongside role checks, so candidates can only access
-and manage their *own* profiles and applications (a candidate record is keyed by
-the owner's user id; `security.ensure_owner(...)` enforces it, recruiters keep
-read access to the pool). **Event delivery, retry handling, outage recovery and
-observability** will be the focus of the next phase.
+**Ownership checks** run alongside role checks (a candidate record is keyed by the
+owner's user id; `security.ensure_owner(...)` enforces it). Deferred by design:
+**Celery+RabbitMQ** (Kafka-consumer services are used instead), **NoSQL DB**, and
+**Kafka Schema Registry** (events remain JSON `EventEnvelope`). Part B (semantic
+search, AI assistant) is Weeks 4–5.
 
 ## Roadmap
 
 | Week | Focus | Status |
 | --- | --- | --- |
-| 1 | Foundation + job/candidate management | ✅ (now a service) |
-| 2 | Application workflow + Temporal publishing | ✅ (now services) |
+| 1 | Foundation + job/candidate management | ✅ |
+| 2 | Application workflow + Temporal publishing | ✅ |
 | — | Microservices decomposition (fault isolation) | ✅ |
-| 3 | Kafka events, background workers, observability | events ✅; workers/observability next |
+| 3 | Background workers (scoring/notifications/analytics) + observability | ✅ |
 | 4 | Embeddings + semantic search (GenAI) | planned (`search` service) |
 | 5 | AI assistant + recommendations | planned (`ai-assistant` service) |
+
+Deep dive: [docs/week-3-implementation.md](docs/week-3-implementation.md).
