@@ -3,6 +3,12 @@
 import uuid
 
 import jwt
+from smarthire_common.events import (
+    TOPIC_USER,
+    USER_REGISTERED,
+    EventEnvelope,
+    stage_and_commit,
+)
 from smarthire_common.exceptions import AuthError, ConflictError
 from smarthire_common.security import (
     REFRESH_TOKEN_TYPE,
@@ -33,6 +39,14 @@ class AuthService:
             role=payload.role,
         )
         user = await self.repository.create(user)
+        await stage_and_commit(
+            self.repository.session,
+            TOPIC_USER,
+            EventEnvelope(
+                type=USER_REGISTERED,
+                data={"id": str(user.id), "role": user.role.value},
+            ),
+        )
         return UserRead.model_validate(user)
 
     async def login(self, email: str, password: str) -> TokenResponse:

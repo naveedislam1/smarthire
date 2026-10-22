@@ -1,6 +1,9 @@
 """Auth service API tests (RS256)."""
 
 from httpx import AsyncClient
+from smarthire_common.events import USER_REGISTERED, OutboxEvent
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 async def _register(client: AsyncClient, email: str, role: str = "candidate") -> None:
@@ -28,6 +31,21 @@ async def test_register_login_me(client: AsyncClient) -> None:
     assert me.status_code == 200
     assert me.json()["email"] == "grace@example.com"
     assert me.json()["role"] == "recruiter"
+
+
+async def test_register_stages_user_registered_event(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    # Regression: the outbox row must actually be persisted (staged + committed),
+    # not dropped when the request session closes.
+    await _register(client, "outbox@example.com", "recruiter")
+    rows = (
+        await db_session.scalars(
+            select(OutboxEvent).where(OutboxEvent.type == USER_REGISTERED)
+        )
+    ).all()
+    assert len(rows) == 1
+    assert rows[0].payload["data"]["role"] == "recruiter"
 
 
 async def test_duplicate_registration_409(client: AsyncClient) -> None:

@@ -2,11 +2,13 @@
 
 import asyncio
 
+from smarthire_common.events import run_outbox_relay
 from smarthire_common.logging import configure_logging, get_logger
 from temporalio.client import Client
 from temporalio.worker import Worker
 
 from app.config import settings
+from app.database import SessionFactory
 from app.events import publisher
 from app.publishing.activities import (
     breakdown_job,
@@ -15,8 +17,6 @@ from app.publishing.activities import (
     mark_job_ready,
 )
 from app.publishing.workflows import JobPublishingWorkflow
-from smarthire_common.events import run_outbox_relay
-from app.database import SessionFactory
 
 logger = get_logger(__name__)
 

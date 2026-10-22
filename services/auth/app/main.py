@@ -3,15 +3,18 @@
 Run: uv run uvicorn app.main:app --port 8001
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from smarthire_common.events import run_outbox_relay
 from smarthire_common.exceptions import register_exception_handlers
 from smarthire_common.logging import configure_logging, get_logger
 from sqlalchemy import text
 
 from app.config import settings
-from app.database import engine
+from app.database import SessionFactory, engine
+from app.events import publisher
 from app.router import router as auth_router
 
 logger = get_logger(__name__)
@@ -20,8 +23,15 @@ logger = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     configure_logging(settings.log_level)
+    await publisher.start()
+    stop_event = asyncio.Event()
+    asyncio.create_task(
+        run_outbox_relay(SessionFactory, publisher, shutdown_event=stop_event)
+    )
     logger.info("Starting %s (env=%s)", settings.service_name, settings.environment)
     yield
+    stop_event.set()
+    await publisher.stop()
     await engine.dispose()
 
 

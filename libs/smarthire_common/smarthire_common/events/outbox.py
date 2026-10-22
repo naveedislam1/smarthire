@@ -16,16 +16,15 @@ import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import (
-    Boolean,
-    Column,
-    DateTime,
     JSON,
+    Boolean,
+    DateTime,
     Select,
     String,
     select,
 )
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
-from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Mapped, mapped_column
 
 from smarthire_common.database import Base
@@ -65,6 +64,20 @@ async def stage_event(session: AsyncSession, topic: str, envelope: EventEnvelope
         payload=envelope.model_dump(mode="json"),
     )
     session.add(out)
+
+
+async def stage_and_commit(
+    session: AsyncSession, topic: str, envelope: EventEnvelope
+) -> None:
+    """Stage an event **and commit** so the outbox row is persisted.
+
+    ``stage_event`` only adds the row to the session; it is durable only once a
+    commit runs. Callers that stage *after* their state write already committed
+    (so there is no later commit) must use this helper, otherwise the outbox row
+    is rolled back when the session closes and the event is never delivered.
+    """
+    await stage_event(session, topic, envelope)
+    await session.commit()
 
 
 async def _fetch_pending(session: AsyncSession, limit: int = 100) -> list[OutboxEvent]:
