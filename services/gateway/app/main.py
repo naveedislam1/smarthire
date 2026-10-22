@@ -26,11 +26,15 @@ def create_app() -> FastAPI:
 
     # One upstream (with its own breaker) per extracted service, so a failure in
     # one service trips only its own breaker.
+    # Keyed by the first path segment under /api/v1 (e.g. /api/v1/scores → "scores").
     upstreams = {
         "auth": Upstream("auth", settings.auth_service_url),
         "candidates": Upstream("candidates", settings.candidates_service_url),
         "jobs": Upstream("jobs", settings.jobs_service_url),
         "applications": Upstream("applications", settings.applications_service_url),
+        "scores": Upstream("scoring", settings.scoring_service_url),
+        "notifications": Upstream("notifications", settings.notifications_service_url),
+        "analytics": Upstream("analytics", settings.analytics_service_url),
     }
 
     @app.get("/health", tags=["meta"])
