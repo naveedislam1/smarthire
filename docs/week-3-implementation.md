@@ -6,18 +6,16 @@ built on the existing **event-driven** backbone — three new services that
 *consume* existing events, plus one cross-cutting observability layer — so no
 existing service's request path changed.
 
-## 0. Foundational fix — the outbox actually delivers now
+## 0. Event delivery & payloads
 
-The transactional outbox had a latent bug: producers called `stage_event()`
-**after** `repository.create()/save()` had already committed, so the outbox row
-was added to a session that then closed **without another commit** and was rolled
-back. Net effect: **no domain events were ever delivered.**
+Domain events are published through the transactional outbox:
+`smarthire_common.events.stage_and_commit(session, topic, envelope)` stages the
+event and commits it in the producing service's database; a background relay then
+publishes pending rows to Kafka. A regression test (`services/auth/tests`)
+asserts the outbox row is persisted.
 
-Fix: `smarthire_common.events.stage_and_commit(session, topic, envelope)` stages
-the event and commits, and the candidates/jobs/applications/auth producers now use
-it. A regression test (`services/auth/tests`) asserts the outbox row persists.
-
-Event payloads were also enriched so downstream consumers need no call-backs:
+Event payloads carry enough state for downstream consumers to act without
+calling back into the producing service:
 - `candidate.upserted` → `{id, skills, headline, bio}`
 - `job.upserted` → `{id, status, title, required_skills, extracted_keywords}`
 - new: `user.registered {id, role}` (auth), `application.scored {application_id, job_id, candidate_id, score, matched_skills}` (scoring)

@@ -44,12 +44,30 @@ flowchart LR
   gw --> cand["candidates :8002"] --- canddb[("candidates-db")]
   gw --> jobs["jobs :8003"] --- jobsdb[("jobs-db")]
   gw --> app["applications :8004"] --- appdb[("applications-db<br/>+ read-models")]
-  cand -->|candidate.*| kafka{{"Kafka"}}
+  gw --> scoring["scoring :8005"] --- scoredb[("scoring-db")]
+  gw --> notif["notifications :8006"] --- notifdb[("notifications-db")]
+  gw --> analytics["analytics :8007"] --- statsdb[("analytics-db")]
+
+  auth -->|user.*| kafka{{"Kafka"}}
+  cand -->|candidate.*| kafka
   jobs -->|job.*| kafka
   app -->|application.*| kafka
-  kafka -->|job.* + candidate.*| app
+  kafka -->|job.* candidate.*| app
+  kafka -->|candidate.* job.* application.*| scoring
+  scoring -->|application.scored| kafka
+  kafka -->|application.*| notif
+  kafka -->|all topics| analytics
+
   jobs -->|publish workflow| temporal["Temporal"] --> worker["jobs-worker"] --- jobsdb
+
+  svc["every service"] -. OTLP .-> otel["OTel Collector"] --> jaeger["Jaeger"]
+  prom["Prometheus"] -. scrapes /metrics .-> svc
+  prom --> grafana["Grafana"]
 ```
+
+> Observability (Week 3): every service exports OpenTelemetry traces → Jaeger
+> (:16686) and exposes `/metrics` → Prometheus (:9090) + Grafana (:3000).
+> `search` (Qdrant-backed semantic search) is Week 4, on the `week-4` branch.
 
 Full component + sequence diagrams: [docs/architecture.md](docs/architecture.md#21-detailed-component-diagram).
 

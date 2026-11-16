@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 700" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 660" font-family="Segoe UI, Helvetica, Arial, sans-serif">
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
       <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
@@ -6,124 +6,138 @@
     <marker id="arrowK" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
       <path d="M0,0 L8,3 L0,6 Z" fill="#ef4444"/>
     </marker>
+    <marker id="arrowC" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#0ea5e9"/>
+    </marker>
   </defs>
 
-  <rect x="0" y="0" width="1040" height="700" fill="#ffffff"/>
-  <text x="24" y="34" font-size="20" font-weight="700" fill="#0f172a">SmartHire — Microservices Architecture</text>
-  <text x="24" y="54" font-size="12.5" fill="#64748b">Fault-isolated services · database per service · RS256 JWT · Kafka events · Temporal publishing</text>
+  <rect x="0" y="0" width="1180" height="660" fill="#ffffff"/>
+  <text x="24" y="34" font-size="20" font-weight="700" fill="#0f172a">SmartHire — Microservices Architecture (Weeks 1–3)</text>
+  <text x="24" y="54" font-size="12" fill="#64748b">Fault-isolated services · database per service · RS256 JWT · Kafka events + outbox · Temporal publishing · OpenTelemetry/Prometheus/Jaeger</text>
 
   <!-- Client -->
-  <rect x="40" y="86" width="150" height="52" rx="8" fill="#f1f5f9" stroke="#64748b"/>
-  <text x="115" y="117" font-size="13" font-weight="600" fill="#0f172a" text-anchor="middle">Client / Postman</text>
+  <rect x="40" y="86" width="120" height="46" rx="8" fill="#f1f5f9" stroke="#64748b"/>
+  <text x="100" y="114" font-size="12.5" font-weight="600" fill="#0f172a" text-anchor="middle">Client</text>
 
   <!-- Gateway -->
-  <rect x="300" y="80" width="340" height="64" rx="10" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5"/>
-  <text x="470" y="106" font-size="14.5" font-weight="700" fill="#3730a3" text-anchor="middle">API Gateway  ·  :8080</text>
-  <text x="470" y="126" font-size="11.5" fill="#475569" text-anchor="middle">routing · per-upstream circuit breakers · rate limit</text>
+  <rect x="420" y="84" width="330" height="54" rx="10" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5"/>
+  <text x="585" y="107" font-size="14" font-weight="700" fill="#3730a3" text-anchor="middle">API Gateway · :8080</text>
+  <text x="585" y="125" font-size="11" fill="#475569" text-anchor="middle">routing · per-upstream circuit breakers · rate limit</text>
+  <line x1="160" y1="110" x2="418" y2="110" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="250" y="103" font-size="10.5" fill="#64748b">/api/v1/*</text>
 
   <!-- Redis -->
-  <ellipse cx="770" cy="90" rx="46" ry="10" fill="#fef2f2" stroke="#ef4444"/>
-  <rect x="724" y="90" width="92" height="40" fill="#fef2f2" stroke="#ef4444"/>
-  <ellipse cx="770" cy="130" rx="46" ry="10" fill="#fef2f2" stroke="#ef4444"/>
-  <line x1="724" y1="90" x2="724" y2="130" stroke="#ef4444"/>
-  <line x1="816" y1="90" x2="816" y2="130" stroke="#ef4444"/>
-  <text x="770" y="115" font-size="11.5" font-weight="600" fill="#991b1b" text-anchor="middle">Redis</text>
+  <ellipse cx="820" cy="92" rx="40" ry="9" fill="#fef2f2" stroke="#ef4444"/>
+  <rect x="780" y="92" width="80" height="36" fill="#fef2f2" stroke="#ef4444"/>
+  <ellipse cx="820" cy="128" rx="40" ry="9" fill="#fef2f2" stroke="#ef4444"/>
+  <line x1="780" y1="92" x2="780" y2="128" stroke="#ef4444"/><line x1="860" y1="92" x2="860" y2="128" stroke="#ef4444"/>
+  <text x="820" y="114" font-size="11" font-weight="600" fill="#991b1b" text-anchor="middle">Redis</text>
+  <line x1="750" y1="118" x2="778" y2="112" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4 3"/>
 
-  <line x1="190" y1="112" x2="298" y2="112" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <text x="230" y="104" font-size="10.5" fill="#64748b">/api/v1/*</text>
-  <line x1="640" y1="112" x2="722" y2="110" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4 3"/>
-
-  <!-- Services -->
+  <!-- Services row (y=168, h=66) + DB under each (y=250) -->
   <!-- auth -->
-  <rect x="40" y="220" width="200" height="66" rx="10" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
-  <text x="140" y="246" font-size="14" font-weight="700" fill="#065f46" text-anchor="middle">auth · :8001</text>
-  <text x="140" y="266" font-size="11" fill="#475569" text-anchor="middle">signs RS256 JWT</text>
+  <rect x="60" y="168" width="140" height="66" rx="9" fill="#ecfdf5" stroke="#10b981" stroke-width="1.4"/>
+  <text x="130" y="194" font-size="13" font-weight="700" fill="#065f46" text-anchor="middle">auth · :8001</text>
+  <text x="130" y="213" font-size="10" fill="#475569" text-anchor="middle">signs RS256 JWT</text>
+  <ellipse cx="130" cy="252" rx="36" ry="8" fill="#f8fafc" stroke="#94a3b8"/><rect x="94" y="252" width="72" height="26" fill="#f8fafc" stroke="#94a3b8"/><ellipse cx="130" cy="278" rx="36" ry="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="130" y="270" font-size="9.5" fill="#334155" text-anchor="middle">auth-db</text>
   <!-- candidates -->
-  <rect x="270" y="220" width="200" height="66" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
-  <text x="370" y="246" font-size="14" font-weight="700" fill="#1e40af" text-anchor="middle">candidates · :8002</text>
-  <text x="370" y="266" font-size="11" fill="#475569" text-anchor="middle">candidates + profiles</text>
+  <rect x="212" y="168" width="140" height="66" rx="9" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.4"/>
+  <text x="282" y="194" font-size="13" font-weight="700" fill="#1e3a8a" text-anchor="middle">candidates · :8002</text>
+  <text x="282" y="213" font-size="10" fill="#475569" text-anchor="middle">profiles</text>
+  <ellipse cx="282" cy="252" rx="38" ry="8" fill="#f8fafc" stroke="#94a3b8"/><rect x="244" y="252" width="76" height="26" fill="#f8fafc" stroke="#94a3b8"/><ellipse cx="282" cy="278" rx="38" ry="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="282" y="270" font-size="9.5" fill="#334155" text-anchor="middle">candidates-db</text>
   <!-- jobs -->
-  <rect x="500" y="220" width="200" height="66" rx="10" fill="#fff7ed" stroke="#f97316" stroke-width="1.5"/>
-  <text x="600" y="246" font-size="14" font-weight="700" fill="#9a3412" text-anchor="middle">jobs · :8003</text>
-  <text x="600" y="266" font-size="11" fill="#475569" text-anchor="middle">jobs + publishing</text>
+  <rect x="364" y="168" width="140" height="66" rx="9" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.4"/>
+  <text x="434" y="194" font-size="13" font-weight="700" fill="#92400e" text-anchor="middle">jobs · :8003</text>
+  <text x="434" y="213" font-size="10" fill="#475569" text-anchor="middle">+ Temporal publish</text>
+  <ellipse cx="434" cy="252" rx="36" ry="8" fill="#f8fafc" stroke="#94a3b8"/><rect x="398" y="252" width="72" height="26" fill="#f8fafc" stroke="#94a3b8"/><ellipse cx="434" cy="278" rx="36" ry="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="434" y="270" font-size="9.5" fill="#334155" text-anchor="middle">jobs-db</text>
   <!-- applications -->
-  <rect x="730" y="220" width="270" height="66" rx="10" fill="#faf5ff" stroke="#a855f7" stroke-width="1.5"/>
-  <text x="865" y="246" font-size="14" font-weight="700" fill="#6b21a8" text-anchor="middle">applications · :8004</text>
-  <text x="865" y="266" font-size="11" fill="#475569" text-anchor="middle">apply workflow + read-models</text>
+  <rect x="516" y="168" width="140" height="66" rx="9" fill="#f5f3ff" stroke="#8b5cf6" stroke-width="1.4"/>
+  <text x="586" y="192" font-size="12.5" font-weight="700" fill="#5b21b6" text-anchor="middle">applications · :8004</text>
+  <text x="586" y="211" font-size="10" fill="#475569" text-anchor="middle">apply + read-models</text>
+  <ellipse cx="586" cy="252" rx="40" ry="8" fill="#f8fafc" stroke="#94a3b8"/><rect x="546" y="252" width="80" height="26" fill="#f8fafc" stroke="#94a3b8"/><ellipse cx="586" cy="278" rx="40" ry="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="586" y="270" font-size="9" fill="#334155" text-anchor="middle">applications-db</text>
+  <!-- scoring -->
+  <rect x="668" y="168" width="140" height="66" rx="9" fill="#f0fdfa" stroke="#14b8a6" stroke-width="1.4"/>
+  <text x="738" y="192" font-size="13" font-weight="700" fill="#115e59" text-anchor="middle">scoring · :8005</text>
+  <text x="738" y="211" font-size="10" fill="#475569" text-anchor="middle">skills-match score</text>
+  <ellipse cx="738" cy="252" rx="36" ry="8" fill="#f8fafc" stroke="#94a3b8"/><rect x="702" y="252" width="72" height="26" fill="#f8fafc" stroke="#94a3b8"/><ellipse cx="738" cy="278" rx="36" ry="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="738" y="270" font-size="9.5" fill="#334155" text-anchor="middle">scoring-db</text>
+  <!-- notifications -->
+  <rect x="820" y="168" width="140" height="66" rx="9" fill="#fdf2f8" stroke="#ec4899" stroke-width="1.4"/>
+  <text x="890" y="192" font-size="12" font-weight="700" fill="#9d174d" text-anchor="middle">notifications · :8006</text>
+  <text x="890" y="211" font-size="10" fill="#475569" text-anchor="middle">candidate alerts</text>
+  <ellipse cx="890" cy="252" rx="40" ry="8" fill="#f8fafc" stroke="#94a3b8"/><rect x="850" y="252" width="80" height="26" fill="#f8fafc" stroke="#94a3b8"/><ellipse cx="890" cy="278" rx="40" ry="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="890" y="270" font-size="9" fill="#334155" text-anchor="middle">notifications-db</text>
+  <!-- analytics -->
+  <rect x="972" y="168" width="140" height="66" rx="9" fill="#f8fafc" stroke="#64748b" stroke-width="1.4"/>
+  <text x="1042" y="192" font-size="13" font-weight="700" fill="#334155" text-anchor="middle">analytics · :8007</text>
+  <text x="1042" y="211" font-size="10" fill="#475569" text-anchor="middle">metrics API</text>
+  <ellipse cx="1042" cy="252" rx="38" ry="8" fill="#f8fafc" stroke="#94a3b8"/><rect x="1004" y="252" width="76" height="26" fill="#f8fafc" stroke="#94a3b8"/><ellipse cx="1042" cy="278" rx="38" ry="8" fill="#f8fafc" stroke="#94a3b8"/>
+  <text x="1042" y="270" font-size="9.5" fill="#334155" text-anchor="middle">analytics-db</text>
 
-  <!-- gateway -> services -->
-  <line x1="420" y1="144" x2="150" y2="218" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <line x1="450" y1="144" x2="360" y2="218" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <line x1="500" y1="144" x2="595" y2="218" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <line x1="530" y1="144" x2="830" y2="218" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <text x="250" y="185" font-size="10" fill="#94a3b8">proxy + breaker (per upstream)</text>
-
-  <!-- databases -->
-  <g font-size="11" font-weight="600" text-anchor="middle">
-    <!-- auth-db -->
-    <ellipse cx="140" cy="330" rx="52" ry="10" fill="#f8fafc" stroke="#64748b"/>
-    <rect x="88" y="330" width="104" height="34" fill="#f8fafc" stroke="#64748b"/>
-    <ellipse cx="140" cy="364" rx="52" ry="10" fill="#f8fafc" stroke="#64748b"/>
-    <line x1="88" y1="330" x2="88" y2="364" stroke="#64748b"/><line x1="192" y1="330" x2="192" y2="364" stroke="#64748b"/>
-    <text x="140" y="352" fill="#334155">auth-db · users</text>
-    <!-- candidates-db -->
-    <ellipse cx="370" cy="330" rx="58" ry="10" fill="#f8fafc" stroke="#64748b"/>
-    <rect x="312" y="330" width="116" height="34" fill="#f8fafc" stroke="#64748b"/>
-    <ellipse cx="370" cy="364" rx="58" ry="10" fill="#f8fafc" stroke="#64748b"/>
-    <line x1="312" y1="330" x2="312" y2="364" stroke="#64748b"/><line x1="428" y1="330" x2="428" y2="364" stroke="#64748b"/>
-    <text x="370" y="349" fill="#334155">candidates-db</text>
-    <text x="370" y="361" font-weight="400" font-size="9.5" fill="#64748b">candidates · profiles</text>
-    <!-- jobs-db -->
-    <ellipse cx="600" cy="330" rx="52" ry="10" fill="#f8fafc" stroke="#64748b"/>
-    <rect x="548" y="330" width="104" height="34" fill="#f8fafc" stroke="#64748b"/>
-    <ellipse cx="600" cy="364" rx="52" ry="10" fill="#f8fafc" stroke="#64748b"/>
-    <line x1="548" y1="330" x2="548" y2="364" stroke="#64748b"/><line x1="652" y1="330" x2="652" y2="364" stroke="#64748b"/>
-    <text x="600" y="352" fill="#334155">jobs-db · jobs</text>
-    <!-- applications-db -->
-    <ellipse cx="865" cy="330" rx="72" ry="10" fill="#f8fafc" stroke="#64748b"/>
-    <rect x="793" y="330" width="144" height="34" fill="#f8fafc" stroke="#64748b"/>
-    <ellipse cx="865" cy="364" rx="72" ry="10" fill="#f8fafc" stroke="#64748b"/>
-    <line x1="793" y1="330" x2="793" y2="364" stroke="#64748b"/><line x1="937" y1="330" x2="937" y2="364" stroke="#64748b"/>
-    <text x="865" y="349" fill="#334155">applications-db</text>
-    <text x="865" y="361" font-weight="400" font-size="9.5" fill="#64748b">applications · job_refs · candidate_refs</text>
-  </g>
-  <g stroke="#64748b" stroke-width="1.2">
-    <line x1="140" y1="286" x2="140" y2="320"/>
-    <line x1="370" y1="286" x2="370" y2="320"/>
-    <line x1="600" y1="286" x2="600" y2="320"/>
-    <line x1="865" y1="286" x2="865" y2="320"/>
-  </g>
-
-  <!-- Temporal -->
-  <rect x="500" y="410" width="200" height="52" rx="10" fill="#f0f9ff" stroke="#0ea5e9" stroke-width="1.5"/>
-  <text x="600" y="432" font-size="13" font-weight="700" fill="#075985" text-anchor="middle">Temporal + jobs-worker</text>
-  <text x="600" y="450" font-size="10.5" fill="#475569" text-anchor="middle">JobPublishingWorkflow</text>
-  <line x1="600" y1="374" x2="600" y2="408" stroke="#0ea5e9" stroke-width="1.4" marker-end="url(#arrow)"/>
-  <text x="612" y="394" font-size="10" fill="#0369a1">start / run</text>
+  <!-- Gateway -> services (fan) -->
+  <line x1="585" y1="138" x2="130" y2="166" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="585" y1="138" x2="282" y2="166" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="585" y1="138" x2="434" y2="166" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="585" y1="138" x2="586" y2="166" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="585" y1="138" x2="738" y2="166" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="585" y1="138" x2="890" y2="166" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="585" y1="138" x2="1042" y2="166" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
 
   <!-- Kafka bus -->
-  <rect x="40" y="520" width="960" height="60" rx="12" fill="#fef2f2" stroke="#ef4444" stroke-width="1.6"/>
-  <text x="520" y="546" font-size="15" font-weight="700" fill="#991b1b" text-anchor="middle">Kafka  —  event backbone</text>
-  <text x="520" y="566" font-size="11.5" fill="#7f1d1d" text-anchor="middle">candidate-events   ·   job-events   ·   application-events</text>
+  <rect x="60" y="340" width="1052" height="40" rx="8" fill="#fef2f2" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="586" y="365" font-size="13" font-weight="700" fill="#991b1b" text-anchor="middle">Kafka — topics: candidate · job · application · scoring · user   (via transactional outbox)</text>
 
-  <!-- events: producers down into kafka -->
-  <line x1="370" y1="374" x2="370" y2="518" stroke="#ef4444" stroke-width="1.4" marker-end="url(#arrowK)"/>
-  <text x="378" y="470" font-size="10.5" fill="#b91c1c">candidate.*</text>
-  <line x1="640" y1="462" x2="700" y2="518" stroke="#ef4444" stroke-width="1.4" marker-end="url(#arrowK)"/>
-  <text x="648" y="500" font-size="10.5" fill="#b91c1c">job.*</text>
-  <line x1="905" y1="374" x2="905" y2="518" stroke="#ef4444" stroke-width="1.4" marker-end="url(#arrowK)"/>
-  <text x="912" y="470" font-size="10.5" fill="#b91c1c">application.*</text>
+  <!-- publishers: down arrows (left side, red) -->
+  <line x1="108" y1="300" x2="108" y2="338" stroke="#ef4444" stroke-width="1.3" marker-end="url(#arrowK)"/>
+  <text x="96" y="316" font-size="8.5" fill="#991b1b" text-anchor="end">user.*</text>
+  <line x1="260" y1="300" x2="260" y2="338" stroke="#ef4444" stroke-width="1.3" marker-end="url(#arrowK)"/>
+  <line x1="412" y1="300" x2="412" y2="338" stroke="#ef4444" stroke-width="1.3" marker-end="url(#arrowK)"/>
+  <line x1="560" y1="300" x2="560" y2="338" stroke="#ef4444" stroke-width="1.3" marker-end="url(#arrowK)"/>
+  <line x1="712" y1="300" x2="712" y2="338" stroke="#ef4444" stroke-width="1.3" marker-end="url(#arrowK)"/>
+  <text x="716" y="316" font-size="8.5" fill="#991b1b">scored</text>
 
-  <!-- kafka consume up into applications read-models -->
-  <path d="M 830 520 C 830 470, 825 420, 825 372" fill="none" stroke="#ef4444" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#arrowK)"/>
-  <text x="720" y="410" font-size="10.5" fill="#b91c1c">consume job.* + candidate.* → read-models</text>
+  <!-- consumers: up arrows (right side) into applications, scoring, notifications, analytics -->
+  <line x1="628" y1="340" x2="628" y2="236" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="5 3" marker-end="url(#arrow)"/>
+  <line x1="770" y1="340" x2="770" y2="236" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="5 3" marker-end="url(#arrow)"/>
+  <line x1="918" y1="340" x2="918" y2="236" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="5 3" marker-end="url(#arrow)"/>
+  <line x1="1070" y1="340" x2="1070" y2="236" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="5 3" marker-end="url(#arrow)"/>
+  <text x="1092" y="320" font-size="8.5" fill="#92400e" text-anchor="end">consumes</text>
 
-  <!-- Outbox legend -->
-  <rect x="40" y="600" width="960" height="80" rx="8" fill="#fffbeb" stroke="#b45309" stroke-width="1" stroke-dasharray="3 2"/>
-  <text x="52" y="620" font-size="11.5" font-weight="600" fill="#7c2d12">Transactional Outbox Pattern</text>
-  <text x="52" y="638" font-size="10.5" fill="#92400e">① Service writes domain state + stages event in outbox_events (same DB transaction)</text>
-  <text x="52" y="654" font-size="10.5" fill="#92400e">② Background outbox relay publishes pending events to Kafka</text>
-  <text x="52" y="670" font-size="10.5" fill="#92400e">③ Relay marks rows as published once broker acknowledges → no event loss during Kafka outages</text>
+  <!-- Temporal cluster -->
+  <rect x="60" y="412" width="150" height="46" rx="8" fill="#e0f2fe" stroke="#0ea5e9" stroke-width="1.4"/>
+  <text x="135" y="432" font-size="12" font-weight="700" fill="#075985" text-anchor="middle">Temporal</text>
+  <text x="135" y="448" font-size="9.5" fill="#475569" text-anchor="middle">JobPublishingWorkflow</text>
+  <rect x="230" y="412" width="150" height="46" rx="8" fill="#e0f2fe" stroke="#0ea5e9" stroke-width="1.4"/>
+  <text x="305" y="432" font-size="12" font-weight="700" fill="#075985" text-anchor="middle">jobs-worker</text>
+  <text x="305" y="448" font-size="9.5" fill="#475569" text-anchor="middle">activities → jobs-db</text>
+  <line x1="434" y1="234" x2="300" y2="410" stroke="#0ea5e9" stroke-width="1.1" stroke-dasharray="3 3" marker-end="url(#arrowC)"/>
+  <text x="396" y="330" font-size="8.5" fill="#075985">publish</text>
+  <line x1="210" y1="435" x2="228" y2="435" stroke="#0ea5e9" stroke-width="1.1" marker-end="url(#arrowC)"/>
 
-  <text x="24" y="702" font-size="10" fill="#64748b">Solid black: HTTPS request path.  Solid red: event emissions via outbox relay.  Dashed red: consumption.  Blue: Temporal.</text>
+  <!-- Observability strip -->
+  <rect x="430" y="412" width="682" height="56" rx="8" fill="#faf5ff" stroke="#a855f7" stroke-width="1.3"/>
+  <text x="450" y="432" font-size="12" font-weight="700" fill="#6b21a8">Observability</text>
+  <rect x="450" y="438" width="130" height="24" rx="5" fill="#ffffff" stroke="#a855f7"/><text x="515" y="454" font-size="10" fill="#6b21a8" text-anchor="middle">OTel Collector</text>
+  <rect x="596" y="438" width="110" height="24" rx="5" fill="#ffffff" stroke="#a855f7"/><text x="651" y="454" font-size="10" fill="#6b21a8" text-anchor="middle">Jaeger :16686</text>
+  <rect x="722" y="438" width="130" height="24" rx="5" fill="#ffffff" stroke="#a855f7"/><text x="787" y="454" font-size="10" fill="#6b21a8" text-anchor="middle">Prometheus :9090</text>
+  <rect x="868" y="438" width="110" height="24" rx="5" fill="#ffffff" stroke="#a855f7"/><text x="923" y="454" font-size="10" fill="#6b21a8" text-anchor="middle">Grafana :3000</text>
+  <line x1="580" y1="450" x2="594" y2="450" stroke="#a855f7" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="852" y1="450" x2="866" y2="450" stroke="#a855f7" stroke-width="1" marker-end="url(#arrow)"/>
+  <text x="992" y="430" font-size="9" fill="#6b21a8">every service → OTLP traces</text>
+  <text x="992" y="443" font-size="9" fill="#6b21a8">+ /metrics scraped</text>
+
+  <!-- Footnotes -->
+  <text x="24" y="500" font-size="11" fill="#334155" font-weight="600">Key:</text>
+  <line x1="70" y1="496" x2="100" y2="496" stroke="#ef4444" stroke-width="1.3" marker-end="url(#arrowK)"/>
+  <text x="106" y="500" font-size="10" fill="#475569">publishes (outbox→Kafka)</text>
+  <line x1="276" y1="496" x2="306" y2="496" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="5 3" marker-end="url(#arrow)"/>
+  <text x="312" y="500" font-size="10" fill="#475569">consumes</text>
+  <line x1="420" y1="496" x2="450" y2="496" stroke="#475569" stroke-width="1" marker-end="url(#arrow)"/>
+  <text x="456" y="500" font-size="10" fill="#475569">HTTP (gateway proxy)</text>
+  <text x="640" y="500" font-size="10" fill="#64748b">Every service verifies JWT locally with auth's public key (no runtime call to auth). No cross-service DB links.</text>
+  <text x="24" y="522" font-size="10" fill="#94a3b8">Week 4 (branch week-4, not shown): search service :8008 backed by Qdrant (vector DB) for semantic search.</text>
 </svg>

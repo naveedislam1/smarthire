@@ -20,31 +20,31 @@ walkthrough) · [IMPLEMENTATION.md](IMPLEMENTATION.md) (per-file reference).
 ## 2. System overview
 
 ```
-                         ┌────────────────────────────┐
-   client ────────────▶  │  gateway  (FastAPI, :8080) │  JWT-aware proxy,
-                         │  circuit breakers, rate    │  per-upstream breakers
-                         │  limiting (Redis)          │
-                         └──┬─────────┬─────────┬──────┬──────────┘
-             ┌──────────────┘         │         │      └───────────────┐
-             ▼                        ▼         ▼                      ▼
-        ┌─────────┐            ┌────────────┐ ┌──────────┐      ┌──────────────┐
-        │  auth   │            │ candidates │ │  jobs    │      │ applications │
-        │ :8001   │            │  :8002     │ │ :8003    │      │  :8004       │
-        │ RS256   │            │            │ │ +Temporal│      │ +read-models │
-        └────┬────┘            └─────┬──────┘ └────┬─────┘      └──────┬───────┘
-          auth-db               candidates-db    jobs-db          applications-db
-                                      │              │                  ▲
-                                      │ candidate.*  │ job.*            │ consumes
-                                      └──────────────┴───────▶ Kafka ───┘ job.*, candidate.*
-                                                               ▲   │
-                                              application.* ────┘   └──▶ (future: notifications,
-                                                                          scoring, analytics)
-        Temporal ◀── jobs service starts JobPublishingWorkflow; jobs-worker runs it
+   client ──▶ gateway :8080  (JWT-aware proxy · per-upstream circuit breakers · Redis rate limit)
+                 │
+   ┌──────┬──────┼───────┬───────────┬──────────┬───────────────┬──────────────┐
+   ▼      ▼      ▼       ▼           ▼          ▼               ▼              ▼
+ auth  candidates jobs  applications  scoring   notifications   analytics      (search*)
+ :8001   :8002  :8003+T  :8004        :8005      :8006           :8007          :8008
+   │      │      │        │            │          │               │              │
+ auth-db cand-db jobs-db  apps-db     scoring-db  notif-db       analytics-db   Qdrant*
+         │        │        ▲ ▲         ▲ ▲                        ▲
+   candidate.* │  job.*    │ │ consumes│ │ consumes               │ consumes ALL topics
+         └──────┴──────────┼─┴─────────┼─┴──────────────────────┐ │
+   application.*  ─────────┘           │        ┌───────────────┘ │
+   user.* (auth) ──────────▶  K A F K A ◀───────┴── application.scored (scoring)
+                                   ▲
+      Temporal ◀── jobs starts JobPublishingWorkflow; jobs-worker runs it ──▶ jobs-db
+
+   Observability: every service ──OTLP──▶ OTel Collector ──▶ Jaeger :16686
+                  Prometheus :9090 scrapes /metrics ──▶ Grafana :3000
+   (* search + Qdrant are Week 4, on the `week-4` branch — not on main)
 ```
 
-Every service = FastAPI app + its own PostgreSQL database + Alembic + `/health`
-(liveness) and `/ready` (dependency check). Shared cross-cutting code lives in
-`libs/smarthire_common`.
+Every service = FastAPI app + its own PostgreSQL database (search uses Qdrant;
+gateway is stateless) + Alembic + `/health` (liveness) and `/ready` (dependency
+check). Shared cross-cutting code — config, async DB, RS256 security, Kafka
+events + outbox, and observability — lives in `libs/smarthire_common`.
 
 ![SmartHire architecture](architecture.svg)
 
@@ -59,7 +59,7 @@ flowchart LR
     redis[("Redis<br/>rate-limit state")]
   end
 
-  subgraph SVC["Services — each owns its DB, exposes /health + /ready"]
+  subgraph CORE["Core services (Week 1–2) — each owns its DB, /health + /ready"]
     auth["auth :8001<br/>signs RS256 JWT"]
     cand["candidates :8002"]
     jobs["jobs :8003"]
@@ -67,14 +67,30 @@ flowchart LR
     app["applications :8004<br/>apply + read-models"]
   end
 
+  subgraph WORKERS["Event-consumer services (Week 3)"]
+    scoring["scoring :8005<br/>skills-match score"]
+    notif["notifications :8006<br/>candidate alerts"]
+    analytics["analytics :8007<br/>metrics API"]
+  end
+
   authdb[("auth-db")]
   canddb[("candidates-db")]
   jobsdb[("jobs-db")]
   appdb[("applications-db<br/>+ job_refs / candidate_refs")]
+  scoredb[("scoring-db<br/>+ read-models")]
+  notifdb[("notifications-db")]
+  statsdb[("analytics-db<br/>fact tables")]
 
   subgraph BUS["Async backbone"]
-    kafka{{"Kafka topics<br/>candidate-events · job-events · application-events"}}
+    kafka{{"Kafka topics<br/>candidate · job · application · scoring · user"}}
     temporal["Temporal<br/>JobPublishingWorkflow"]
+  end
+
+  subgraph OBS["Observability (Week 3)"]
+    otelc["OTel Collector"]
+    jaeger["Jaeger :16686"]
+    prom["Prometheus :9090"]
+    graf["Grafana :3000"]
   end
 
   client -->|HTTPS /api/v1/*| gw
@@ -83,26 +99,46 @@ flowchart LR
   gw -->|proxy + per-upstream breaker| cand
   gw -->|proxy + per-upstream breaker| jobs
   gw -->|proxy + per-upstream breaker| app
+  gw -->|proxy + per-upstream breaker| scoring
+  gw -->|proxy + per-upstream breaker| notif
+  gw -->|proxy + per-upstream breaker| analytics
 
   auth --- authdb
   cand --- canddb
   jobs --- jobsdb
   worker --- jobsdb
   app --- appdb
+  scoring --- scoredb
+  notif --- notifdb
+  analytics --- statsdb
 
+  auth -->|user.*| kafka
   cand -->|candidate.*| kafka
   jobs -->|job.*| kafka
   app -->|application.*| kafka
-  kafka -->|job.* + candidate.*| app
-
+  worker -->|job.upserted on ready/failed| kafka
   jobs -->|start workflow| temporal
   temporal --> worker
-  worker -->|job.upserted on ready/failed| kafka
+
+  kafka -->|job.* + candidate.*| app
+  kafka -->|candidate.* job.* application.*| scoring
+  scoring -->|application.scored| kafka
+  kafka -->|application.*| notif
+  kafka -->|all topics| analytics
+
+  auth -. OTLP .-> otelc
+  gw -. OTLP .-> otelc
+  scoring -. OTLP .-> otelc
+  otelc --> jaeger
+  prom -. scrape /metrics .-> gw
+  prom --> graf
 ```
 
 Notes: all services **verify** JWTs locally with auth's public key — there is no
 runtime call to auth (stateless). Solid arrows to `Kafka`/`Temporal` are the
-async backbone; solid `---` lines are a service to its **own** database. No
+async backbone; solid `---` lines are a service to its **own** database; dotted
+lines are telemetry (every service exports OTLP traces to the collector and
+exposes `/metrics` for Prometheus — only a few are drawn to keep it readable). No
 cross-service database links exist.
 
 ## 3. Services & data ownership
@@ -121,6 +157,47 @@ cross-service database links exist.
 **Database per service** is the backbone of fault isolation: no shared DB failure
 domain, and no cross-service JOINs. IDs that point at other services
 (`recruiter_id`, `job_id`, `candidate_id`) are plain UUIDs, **not** foreign keys.
+
+### 3.1 Why each service exists (rationale)
+
+The split follows one rule: **one bounded context per service, and anything that
+reacts to an event becomes its own consumer service** — so new capability is added
+without touching (or risking) the services already in production.
+
+- **gateway** — a single, stable entry point for clients, and the one place to
+  concentrate cross-cutting edge concerns (routing, auth header pass-through,
+  rate limiting, and **per-upstream circuit breakers** so one slow/down service
+  can't cascade). Kept stateless so it scales and redeploys freely.
+- **auth** — identity and the **RS256 private key** live in exactly one blast
+  radius. Because it only *signs* and everyone else *verifies* with the public
+  key, auth can be down without blocking authenticated traffic.
+- **candidates / jobs / applications** — the three core write-domains, separated so
+  each owns its data and lifecycle. `applications` keeps **local read-models**
+  (`job_refs`/`candidate_refs`) so apply-time checks survive Jobs/Candidates being
+  down — the concrete payoff of the event-driven split.
+- **jobs-worker** — long-running publishing work runs off the request path on
+  **Temporal** (durable, retriable, idempotent), so a partial failure never leaves
+  a half-published job and a hiring spike never blocks the API.
+- **scoring** (Week 3) — candidate scoring is a *reaction* to `application.created`,
+  not part of the apply request. Isolating it keeps apply fast, lets scoring scale
+  independently, and makes the algorithm swappable (heuristic now, ML later)
+  without redeploying `applications`.
+- **notifications** (Week 3) — sending alerts is a side-effect that must not slow
+  or fail the apply request. A separate terminal consumer means a notification
+  outage never affects applying, and new channels (email/SMS/push) are added here
+  alone.
+- **analytics** (Week 3) — reporting has a very different read/write and scaling
+  profile from the transactional services. A dedicated consumer builds its own
+  **fact tables** from the event stream (idempotent, dedup by `event_id`), so
+  metrics never add load or coupling to the operational databases.
+- **search** (Week 4, `week-4` branch) — semantic retrieval needs a **vector DB
+  (Qdrant)**, a fundamentally different store. Keeping it separate means embeddings
+  and ANN search scale on their own and the embedding model is swappable.
+
+The throughline: **each Week 3–5 capability is a new service that consumes
+existing events** — scoring/notifications/analytics (and later search,
+ai-assistant) were added *without modifying* the core services, which is exactly
+the benefit the event-driven, database-per-service architecture was chosen to buy.
 
 ## 4. Request/data flow inside a service
 
