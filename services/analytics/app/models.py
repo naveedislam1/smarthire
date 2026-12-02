@@ -12,7 +12,7 @@ no-op.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, String
+from sqlalchemy import Boolean, DateTime, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -70,6 +70,22 @@ class ApplicationFact(Base):
     reached_interview: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
+
+
+class AssistantFact(Base):
+    """One AI assistant query/summary (fed by ``assistant.query``)."""
+
+    __tablename__ = "assistant_facts"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)  # the interaction id
+    kind: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    role: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    latency_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class SystemErrorFact(Base):

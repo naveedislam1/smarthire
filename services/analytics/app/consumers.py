@@ -13,12 +13,14 @@ from smarthire_common.events import (
     APPLICATION_CREATED,
     APPLICATION_STAGE_CHANGED,
     APPLICATION_WITHDRAWN,
+    ASSISTANT_QUERY,
     CANDIDATE_DELETED,
     CANDIDATE_UPSERTED,
     EVENT_DEAD_LETTERED,
     JOB_DELETED,
     JOB_UPSERTED,
     TOPIC_APPLICATION,
+    TOPIC_ASSISTANT,
     TOPIC_CANDIDATE,
     TOPIC_DEAD_LETTER,
     TOPIC_JOB,
@@ -35,6 +37,7 @@ from app.database import SessionFactory
 from app.event_store import build_event_store
 from app.models import (
     ApplicationFact,
+    AssistantFact,
     CandidateFact,
     JobFact,
     ProcessedEvent,
@@ -53,6 +56,7 @@ ANALYTICS_TOPICS = [
     TOPIC_SCORING,
     TOPIC_USER,
     TOPIC_DEAD_LETTER,  # failed background tasks → "system errors"
+    TOPIC_ASSISTANT,  # Part B: AI assistant usage
 ]
 
 _INTERVIEW_STATUSES = {"interview", "offer", "hired"}
@@ -131,6 +135,23 @@ async def handle_event(env: EventEnvelope) -> None:
             af = await session.get(ApplicationFact, _uuid(data["id"]))
             if af is not None:
                 af.status = "withdrawn"
+
+        elif etype == ASSISTANT_QUERY:
+            fid = _uuid(data["id"])
+            if await session.get(AssistantFact, fid) is None:
+                session.add(
+                    AssistantFact(
+                        id=fid,
+                        kind=str(data["kind"]),
+                        role=str(data["role"]),
+                        user_id=_uuid(data["user_id"]),
+                        status=str(data.get("status") or "succeeded"),
+                        input_tokens=int(data.get("input_tokens") or 0),
+                        output_tokens=int(data.get("output_tokens") or 0),
+                        latency_ms=int(data.get("latency_ms") or 0),
+                        occurred_at=env.occurred_at,
+                    )
+                )
 
         elif etype == EVENT_DEAD_LETTERED:
             session.add(

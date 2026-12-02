@@ -205,6 +205,8 @@ class CandidateService:
         # Enrich the payload with profile data so downstream read-models
         # (scoring, search) can act without calling back into this service.
         profile = candidate.profile
+        # Part B (ai-assistant): truncated resume text for summaries / guidance.
+        resume = await self.repository.get_resume(candidate.id)
         await stage_and_commit(
             self.repository.session,
             TOPIC_CANDIDATE,
@@ -218,6 +220,7 @@ class CandidateService:
                     "experience_years": profile.experience_years if profile else None,
                     "headline": profile.headline if profile else None,
                     "bio": profile.bio if profile else None,
+                    "resume_text": resume.text[:20_000] if resume else None,
                 },
             ),
         )

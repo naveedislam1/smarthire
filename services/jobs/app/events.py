@@ -33,7 +33,9 @@ def _job_payload(job: Job) -> dict:
         "mandatory_skills": list(job.mandatory_skills or []),
         "recruiter_id": str(job.recruiter_id) if job.recruiter_id else None,
         "location": job.location,
-        "employment_type": job.employment_type.value,
+        "employment_type": job.employment_type.value if job.employment_type else None,
+        # Part B (ai-assistant): JD text for JD optimization.
+        "description": job.description,
     }
 
 

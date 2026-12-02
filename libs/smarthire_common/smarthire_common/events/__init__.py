@@ -17,6 +17,8 @@ TOPIC_JOB = "job-events"
 TOPIC_APPLICATION = "application-events"
 TOPIC_SCORING = "scoring-events"
 TOPIC_USER = "user-events"
+# AI assistant usage (Part B): one event per assistant query/summary.
+TOPIC_ASSISTANT = "assistant-events"
 # Events a consumer could not handle after retries land here (see consumer.py).
 TOPIC_DEAD_LETTER = "dead-letter-events"
 
@@ -42,6 +44,9 @@ USER_REGISTERED = "user.registered"
 # system.dead_lettered carries {original_topic, consumer_group, error, attempts,
 # original_event (the event as a dict, or the raw text when it was unreadable)}
 EVENT_DEAD_LETTERED = "system.dead_lettered"
+# assistant.query carries {id, kind, role, user_id, job_id, candidate_id,
+# input_tokens, output_tokens, latency_ms, status}
+ASSISTANT_QUERY = "assistant.query"
 
 
 class EventEnvelope(BaseModel):
@@ -91,6 +96,8 @@ __all__ = [
     "APPLICATION_SCORED",
     "USER_REGISTERED",
     "EVENT_DEAD_LETTERED",
+    "TOPIC_ASSISTANT",
+    "ASSISTANT_QUERY",
     "OutboxEvent",
     "stage_event",
     "stage_and_commit",

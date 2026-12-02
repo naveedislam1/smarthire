@@ -15,6 +15,16 @@ class JobCount(BaseModel):
     count: int
 
 
+class AssistantUsage(BaseModel):
+    """Part B: AI assistant usage (every query, sync/streamed/async, incl. failures)."""
+
+    recruiter_queries: int = 0
+    candidate_queries: int = 0
+    # Resume summaries successfully generated.
+    summaries_generated: int = 0
+    by_kind: dict[str, int] = {}
+
+
 class MetricsRead(BaseModel):
     total_candidates: int
     total_recruiters: int
@@ -30,6 +40,7 @@ class MetricsRead(BaseModel):
     # dead-lettered, in total and per consumer group.
     system_errors: int = 0
     system_errors_by_consumer: dict[str, int] = {}
+    ai_assistant_usage: AssistantUsage = AssistantUsage()
 
 
 class TimelineEvent(BaseModel):
