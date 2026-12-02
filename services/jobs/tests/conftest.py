@@ -29,6 +29,7 @@ import pytest  # noqa: E402
 import pytest_asyncio  # noqa: E402
 from app.database import Base, get_db  # noqa: E402
 from app.events import get_publisher  # noqa: E402
+from app.main import create_app  # noqa: E402
 from app.publishing.temporal_client import get_temporal_publisher  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 from smarthire_common.security import create_access_token  # noqa: E402
@@ -37,8 +38,6 @@ from sqlalchemy.ext.asyncio import (  # noqa: E402
     async_sessionmaker,
     create_async_engine,
 )
-
-from app.main import create_app  # noqa: E402
 
 
 class FakePublisher:

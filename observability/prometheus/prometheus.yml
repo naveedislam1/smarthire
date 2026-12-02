@@ -1,0 +1,21 @@
+# Prometheus scrape config for SmartHire services.
+# Each service exposes /metrics via prometheus-fastapi-instrumentator.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: smarthire-services
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - gateway:8080
+          - auth:8001
+          - candidates:8002
+          - jobs:8003
+          - applications:8004
+          - scoring:8005
+          - notifications:8006
+          - analytics:8007
+        labels:
+          stack: smarthire

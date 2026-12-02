@@ -6,7 +6,7 @@ from temporalio import activity
 
 from app.database import SessionFactory
 from app.enums import JobStatus
-from app.events import publish_job_upserted, publisher
+from app.events import publish_job_upserted
 from app.models import Job
 from app.publishing.constants import BREAKDOWN, EXTRACT, MARK_FAILED, MARK_READY
 from app.publishing.content import (

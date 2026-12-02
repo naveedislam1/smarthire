@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: SmartHire
+    orgId: 1
+    folder: SmartHire
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

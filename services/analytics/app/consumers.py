@@ -1,0 +1,138 @@
+"""Terminal Kafka consumer that maintains the analytics fact tables.
+
+Runs as a background task inside the analytics service and subscribes to **all**
+domain topics. Every branch is idempotent via :class:`ProcessedEvent`: before
+applying anything we check whether this ``event_id`` was already processed, and
+we persist the ProcessedEvent row in the *same* commit as the fact changes, so a
+redelivered event never double-counts.
+"""
+
+import uuid
+
+from smarthire_common.events import (
+    APPLICATION_CREATED,
+    APPLICATION_STAGE_CHANGED,
+    APPLICATION_WITHDRAWN,
+    CANDIDATE_DELETED,
+    CANDIDATE_UPSERTED,
+    JOB_DELETED,
+    JOB_UPSERTED,
+    TOPIC_APPLICATION,
+    TOPIC_CANDIDATE,
+    TOPIC_JOB,
+    TOPIC_SCORING,
+    TOPIC_USER,
+    USER_REGISTERED,
+    EventEnvelope,
+    run_consumer,
+)
+from smarthire_common.logging import get_logger
+
+from app.database import SessionFactory
+from app.models import (
+    ApplicationFact,
+    CandidateFact,
+    JobFact,
+    ProcessedEvent,
+    UserFact,
+)
+
+logger = get_logger(__name__)
+
+CONSUMER_GROUP = "analytics"
+# Terminal consumer — projects from every domain topic.
+ANALYTICS_TOPICS = [
+    TOPIC_CANDIDATE,
+    TOPIC_JOB,
+    TOPIC_APPLICATION,
+    TOPIC_SCORING,
+    TOPIC_USER,
+]
+
+_INTERVIEW_STATUSES = {"interview", "offer", "hired"}
+
+
+def _uuid(value) -> uuid.UUID:
+    return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
+
+
+async def handle_event(env: EventEnvelope) -> None:
+    """Apply one event to the fact tables, idempotently."""
+    async with SessionFactory() as session:
+        # Idempotency gate: already applied? do nothing.
+        if await session.get(ProcessedEvent, env.event_id) is not None:
+            return
+
+        data = env.data
+        etype = env.type
+
+        if etype == USER_REGISTERED:
+            uid = _uuid(data["id"])
+            if await session.get(UserFact, uid) is None:
+                session.add(UserFact(id=uid, role=data["role"]))
+
+        elif etype == CANDIDATE_UPSERTED:
+            cid = _uuid(data["id"])
+            if await session.get(CandidateFact, cid) is None:
+                session.add(CandidateFact(id=cid))
+
+        elif etype == CANDIDATE_DELETED:
+            cf = await session.get(CandidateFact, _uuid(data["id"]))
+            if cf is not None:
+                await session.delete(cf)
+
+        elif etype == JOB_UPSERTED:
+            jid = _uuid(data["id"])
+            jf = await session.get(JobFact, jid)
+            if jf is None:
+                session.add(JobFact(id=jid, status=data["status"]))
+            else:
+                jf.status = data["status"]
+
+        elif etype == JOB_DELETED:
+            jf = await session.get(JobFact, _uuid(data["id"]))
+            if jf is not None:
+                await session.delete(jf)
+
+        elif etype == APPLICATION_CREATED:
+            aid = _uuid(data["id"])
+            if await session.get(ApplicationFact, aid) is None:
+                session.add(
+                    ApplicationFact(
+                        id=aid,
+                        job_id=_uuid(data["job_id"]),
+                        candidate_id=_uuid(data["candidate_id"]),
+                        status=data["status"],
+                        created_at=env.occurred_at,
+                    )
+                )
+
+        elif etype == APPLICATION_STAGE_CHANGED:
+            af = await session.get(ApplicationFact, _uuid(data["id"]))
+            if af is not None:
+                new_status = data["status"]
+                af.status = new_status
+                if new_status in _INTERVIEW_STATUSES:
+                    af.reached_interview = True
+                if new_status == "hired":
+                    af.hired_at = env.occurred_at
+
+        elif etype == APPLICATION_WITHDRAWN:
+            af = await session.get(ApplicationFact, _uuid(data["id"]))
+            if af is not None:
+                af.status = "withdrawn"
+
+        # application.scored (and any unknown type) carries no fact change, but we
+        # still record it as processed so redelivery is a no-op.
+
+        session.add(ProcessedEvent(event_id=env.event_id))
+        await session.commit()
+
+
+async def run_analytics_consumer(bootstrap_servers: str) -> None:
+    await run_consumer(
+        bootstrap_servers=bootstrap_servers,
+        topics=ANALYTICS_TOPICS,
+        group_id=CONSUMER_GROUP,
+        handler=handle_event,
+    )

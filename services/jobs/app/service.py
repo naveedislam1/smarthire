@@ -37,9 +37,6 @@ class JobService:
             status=JobStatus.DRAFT,
         )
         job = await self.repository.create(job)
-        # stage event in outbox using the repository session
-        from app.events import publish_job_upserted
-
         await publish_job_upserted(self.repository.session, job)
         return JobRead.model_validate(job)
 
@@ -64,8 +61,6 @@ class JobService:
         for field, value in payload.model_dump(exclude_unset=True).items():
             setattr(job, field, value)
         job = await self.repository.update(job)
-        from app.events import publish_job_upserted
-
         await publish_job_upserted(self.repository.session, job)
         return JobRead.model_validate(job)
 
@@ -78,18 +73,16 @@ class JobService:
             )
         job.status = JobStatus.PROCESSING
         job = await self.repository.update(job)
-        from app.events import publish_job_upserted
-
         await publish_job_upserted(self.repository.session, job)
         return JobRead.model_validate(job)
 
     async def delete_job(self, job_id: uuid.UUID) -> None:
         job = await self._get_or_404(job_id)
         await self.repository.delete(job)
-        # Stage deletion event in the outbox
-        from smarthire_common.events import stage_event
+        # Stage deletion event in the outbox and commit so the row persists.
+        from smarthire_common.events import stage_and_commit
 
-        await stage_event(
+        await stage_and_commit(
             self.repository.session,
             TOPIC_JOB,
             EventEnvelope(type=JOB_DELETED, data={"id": str(job_id)}),

@@ -17,6 +17,9 @@ class GatewaySettings(BaseSettings):
     candidates_service_url: str = "http://localhost:8002"
     jobs_service_url: str = "http://localhost:8003"
     applications_service_url: str = "http://localhost:8004"
+    scoring_service_url: str = "http://localhost:8005"
+    notifications_service_url: str = "http://localhost:8006"
+    analytics_service_url: str = "http://localhost:8007"
 
     # Resilience
     request_timeout_seconds: float = 5.0
@@ -27,6 +30,10 @@ class GatewaySettings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     rate_limit_enabled: bool = True
     rate_limit_per_minute: int = 120
+
+    # Observability
+    otel_exporter_otlp_endpoint: str | None = None
+    otel_enabled: bool = True
 
 
 @lru_cache

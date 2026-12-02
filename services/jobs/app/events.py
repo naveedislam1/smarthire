@@ -5,8 +5,9 @@ from smarthire_common.events import (
     TOPIC_JOB,
     EventEnvelope,
     KafkaEventPublisher,
-    stage_event,
+    stage_and_commit,
 )
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models import Job
@@ -18,33 +19,23 @@ def get_publisher() -> KafkaEventPublisher:
     return publisher
 
 
-async def publish_job_upserted(pub: KafkaEventPublisher, job: Job) -> None:
-    """Emit the job's id + status so consumers (applications) can track it."""
-    # Expect callers to pass an async DB session as `pub` for compatibility with
-    # the existing helper name. If a Kafka publisher is passed, fall back to
-    # best-effort publish.
-    try:
-        # `pub` may be an AsyncSession in our migrated codepaths
-        from sqlalchemy.ext.asyncio import AsyncSession
+def _job_payload(job: Job) -> dict:
+    """Carry enough job state for downstream read-models (applications,
+    scoring, search) to act without calling back into this service."""
+    return {
+        "id": str(job.id),
+        "status": job.status.value,
+        "title": job.title,
+        "required_skills": list(job.required_skills or []),
+        "extracted_keywords": list(job.extracted_keywords or []),
+    }
 
-        if isinstance(pub, AsyncSession):
-            await stage_event(
-                pub,
-                TOPIC_JOB,
-                EventEnvelope(
-                    type=JOB_UPSERTED,
-                    data={"id": str(job.id), "status": job.status.value},
-                ),
-            )
-            return
-    except Exception:
-        # not an AsyncSession
-        pass
 
-    # Fallback for legacy callers that pass a publisher
-    await pub.publish(
-        TOPIC_JOB,
-        EventEnvelope(
-            type=JOB_UPSERTED, data={"id": str(job.id), "status": job.status.value}
-        ),
-    )
+async def publish_job_upserted(pub: KafkaEventPublisher | AsyncSession, job: Job) -> None:
+    """Emit job.upserted. When given a DB session, stage it in the outbox and
+    commit (the state write already committed); otherwise publish best-effort."""
+    envelope = EventEnvelope(type=JOB_UPSERTED, data=_job_payload(job))
+    if isinstance(pub, AsyncSession):
+        await stage_and_commit(pub, TOPIC_JOB, envelope)
+        return
+    await pub.publish(TOPIC_JOB, envelope)
