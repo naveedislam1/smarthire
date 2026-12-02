@@ -163,18 +163,77 @@ and experience now travel in `candidate.upserted`).
   and status changes emit `application.interview_scheduled` / `_updated`, which
   notifications emails.
 
+## 7. Remaining gaps closed (ownership, scale, tech stack)
+
+**Ownership and visibility**
+- Jobs: only the recruiter who created a job can edit, publish, delete it or
+  replace its description file (others get 403). Candidates only ever see
+  `ready`/`published` jobs — drafts are hidden from lists and return 404 by id.
+- Job search: `GET /api/v1/jobs?q=&skill=&location=&employment_type=&mine=true`
+  (`skill` matches whole list entries, so `go` does not match `django`).
+- `job.upserted` now carries `recruiter_id`, `location`, `employment_type`. The
+  applications and scoring read-models store the owner, so a recruiter only sees
+  and acts on applications, notes, interviews and scores **for their own jobs**.
+  Jobs whose owner is unknown (events from before this change) stay visible.
+
+**Scoring**
+- When a candidate's skills (profile edit or resume upload) or a job's required
+  skills change, every existing score for that candidate/job is recomputed and
+  re-announced (`application.scored` with `rescored: true`). Unchanged inputs
+  emit nothing. Jobs with no required skills are scored against the keywords
+  the publishing workflow extracted.
+
+**Scale**
+- Kafka topics have 6 partitions (`kafka-init` creates them); every message is
+  keyed by its aggregate id, so each job/candidate/application keeps its order
+  while different ones are processed in parallel by up to 6 consumers per group.
+- `scripts/load_test.py` — N candidates apply concurrently through the gateway;
+  reports throughput, p50/p95/p99, status codes and how long until every
+  application is scored (end-to-end event lag).
+
+**Recovery**
+- `python -m smarthire_common.events.replay` reads `dead-letter-events`, filters
+  by consumer group / event type / time, and re-publishes the original events
+  (same `event_id`) to their topics. Dry run by default; `--execute` sends.
+
+**Tech stack items previously deferred**
+- **Schema Registry.** `smarthire_common/events/schemas.py` holds a JSON Schema
+  per event type. `stage_event` validates every event before it is written to the
+  outbox, so a contract break fails the request (and the tests) instead of a
+  consumer. `schema-init` registers all schemas with the Confluent Schema
+  Registry (subject `<topic>-<type>`, BACKWARD compatibility); `... schemas
+  export contracts/` writes them as files (CI artifact).
+- **Celery + RabbitMQ.** With `EMAIL_DELIVERY=celery` (compose default) the
+  notifications consumer records the notification and queues
+  `notifications.deliver` on RabbitMQ; `notifications-worker` sends it with
+  exponential backoff, `acks_late`, and marks it `failed` after the last retry.
+  Slow SMTP no longer holds up Kafka consumption. `inline` mode remains for tests.
+- **NoSQL (MongoDB).** Analytics stores every event it consumes in MongoDB
+  (`_id` = event id, so redelivery is a no-op; indexed by the entity ids it
+  mentions). `GET /api/v1/analytics/timeline/{id}` returns everything that
+  happened to a job, candidate or application; `GET /api/v1/analytics/events/counts`
+  counts events by type.
+
+**Process**
+- `docs/PRD.md` — use cases, functional/non-functional requirements, milestones,
+  traceability. `.github/workflows/ci.yml` — ruff, every package's tests,
+  offline migrations, contract export, compose validation and image build.
+  Postman collection extended with every new endpoint.
+
 ## Run & verify
 
 ```bash
 ./scripts/generate-keys.sh
-docker compose up --build          # 7 services + 7 DBs + kafka + temporal + obs
+docker compose up --build          # services + DBs + kafka/schema-registry + rabbitmq + mongo + temporal + obs
 # apply migrations per service (compose does not auto-migrate) — see microservices.md
 ```
 - Register recruiter + candidate, create+publish a job, apply → then:
   `GET /api/v1/scores/{app_id}`, `GET /api/v1/notifications`,
   `GET /api/v1/analytics/metrics`.
-- Jaeger :16686 (traces) · Prometheus :9090 · Grafana :3000 · Mailpit :8025 (emails).
+- Jaeger :16686 (traces) · Prometheus :9090 · Grafana :3000 · Mailpit :8025 (emails)
+  · RabbitMQ :15672 · Schema Registry :8081 (`/subjects`).
+- Load test: `uv run python scripts/load_test.py --candidates 200 --concurrency 50`.
 
-## Deferred (documented, not built)
-Celery + RabbitMQ (we use Kafka-consumer services instead), NoSQL DB, Kafka
-Schema Registry — events remain JSON `EventEnvelope`.
+## Deferred
+Nothing from the Part A brief. Kafka runs a single broker in compose
+(replication factor 1); production would run 3 brokers with RF 3.

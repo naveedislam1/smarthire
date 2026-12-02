@@ -119,11 +119,11 @@ async def add_note(
     return await service.add_note(application_id, payload.body, identity=identity)
 
 
-@router.get(
-    "/{application_id}/notes", response_model=list[NoteRead], dependencies=RecruiterOnly
-)
-async def list_notes(application_id: uuid.UUID, service: ServiceDep) -> list[NoteRead]:
-    return await service.list_notes(application_id)
+@router.get("/{application_id}/notes", response_model=list[NoteRead], dependencies=RecruiterOnly)
+async def list_notes(
+    application_id: uuid.UUID, service: ServiceDep, identity: IdentityDep
+) -> list[NoteRead]:
+    return await service.list_notes(application_id, identity=identity)
 
 
 @router.post(
@@ -133,9 +133,9 @@ async def list_notes(application_id: uuid.UUID, service: ServiceDep) -> list[Not
     dependencies=RecruiterOnly,
 )
 async def schedule_interview(
-    application_id: uuid.UUID, payload: InterviewCreate, service: ServiceDep
+    application_id: uuid.UUID, payload: InterviewCreate, service: ServiceDep, identity: IdentityDep
 ) -> InterviewRead:
-    return await service.schedule_interview(application_id, payload)
+    return await service.schedule_interview(application_id, payload, identity=identity)
 
 
 @router.get("/{application_id}/interviews", response_model=list[InterviewRead])
@@ -156,7 +156,8 @@ async def update_interview(
     interview_id: uuid.UUID,
     payload: InterviewUpdate,
     service: ServiceDep,
+    identity: IdentityDep,
 ) -> InterviewRead:
     """Reschedule, record the outcome (completed / cancelled / no_show), or add
     feedback and a 1–5 rating."""
-    return await service.update_interview(application_id, interview_id, payload)
+    return await service.update_interview(application_id, interview_id, payload, identity=identity)

@@ -44,9 +44,7 @@ class Application(UUIDMixin, TimestampMixin, Base):
         nullable=False,
         index=True,
     )
-    stage_history: Mapped[list[dict]] = mapped_column(
-        JSONList, default=list, nullable=False
-    )
+    stage_history: Mapped[list[dict]] = mapped_column(JSONList, default=list, nullable=False)
     applied_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -100,13 +98,13 @@ class JobRef(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # The owning recruiter; None for jobs from events that predate the field.
+    recruiter_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
     hiring_stages: Mapped[list[str]] = mapped_column(
         JSONList, default=lambda: list(PIPELINE_STAGES), nullable=False
     )
     min_experience_years: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    mandatory_skills: Mapped[list[str]] = mapped_column(
-        JSONList, default=list, nullable=False
-    )
+    mandatory_skills: Mapped[list[str]] = mapped_column(JSONList, default=list, nullable=False)
 
 
 class CandidateRef(Base):

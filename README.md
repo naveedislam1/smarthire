@@ -86,8 +86,13 @@ Full component + sequence diagrams: [docs/architecture.md](docs/architecture.md#
 ## Tech stack
 
 Python 3.12 · FastAPI · SQLAlchemy 2 (async) · PostgreSQL · Alembic · Pydantic v2
-· **Temporal** (job publishing) · **Kafka** (domain events) · Redis (rate limit)
-· PyJWT (RS256) + Argon2 (pwdlib) · Docker Compose · uv · ruff · pytest.
+· **Temporal** (job publishing) · **Kafka** + **Schema Registry** (domain events,
+JSON Schema contracts) · **Celery + RabbitMQ** (email delivery) · **MongoDB**
+(analytics event store) · Redis (rate limit) · PyJWT (RS256) + Argon2 (pwdlib)
+· OpenTelemetry, Prometheus, Grafana, Jaeger · Docker Compose · uv · ruff · pytest
+· GitHub Actions CI.
+
+Product requirements, use cases and traceability: [docs/PRD.md](docs/PRD.md).
 
 ## Run locally
 
@@ -113,9 +118,9 @@ worker with `uv run python -m app.worker`). See
 
 ```bash
 uv sync --all-packages
-uv run ruff check libs services
-cd libs/smarthire_common && uv run pytest   # shared lib: consumer retries/DLQ, documents
-cd services/auth         && uv run pytest   # and every other service under services/
+uv run ruff check libs services scripts
+./scripts/test-all.sh                       # every package's tests (CI runs the same)
+uv run python scripts/load_test.py --help   # load test against a running stack
 ```
 
 ## Limitations & next steps
@@ -125,11 +130,12 @@ state and events commit in one transaction, and traces follow an event through
 Kafka and Temporal — see
 [docs/week-3-implementation.md §6](docs/week-3-implementation.md#6-reliability-workflow-and-domain-gaps-closed).
 
-**Ownership checks** run alongside role checks (a candidate record is keyed by the
-owner's user id; `security.ensure_owner(...)` enforces it). Deferred by design:
-**Celery+RabbitMQ** (Kafka-consumer services are used instead), **NoSQL DB**, and
-**Kafka Schema Registry** (events remain JSON `EventEnvelope`). Part B (semantic
-search, AI assistant) is Weeks 4–5.
+**Ownership checks** run alongside role checks: a candidate record is keyed by the
+owner's user id, jobs can only be changed by their recruiter, and recruiters only
+see applications and scores for their own jobs. Dead-lettered events can be
+replayed with `python -m smarthire_common.events.replay`. See
+[docs/week-3-implementation.md §7](docs/week-3-implementation.md#7-remaining-gaps-closed-ownership-scale-tech-stack).
+Part B (semantic search, AI assistant) is Weeks 4–5.
 
 ## Roadmap
 

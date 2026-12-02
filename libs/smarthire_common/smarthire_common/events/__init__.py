@@ -30,8 +30,9 @@ JOB_DELETED = "job.deleted"
 APPLICATION_CREATED = "application.created"
 APPLICATION_STAGE_CHANGED = "application.stage_changed"
 APPLICATION_WITHDRAWN = "application.withdrawn"
-# application.interview_* carry {id, application_id, job_id, candidate_id, round,
-# scheduled_at, status}
+# application.interview_* carry the application fields plus {application_id,
+# interview_id, round, scheduled_at, interview_status}
+# Every type's full contract is in events/schemas.py (enforced on publish).
 APPLICATION_INTERVIEW_SCHEDULED = "application.interview_scheduled"
 APPLICATION_INTERVIEW_UPDATED = "application.interview_updated"
 # application.scored carries {application_id, job_id, candidate_id, score, matched_skills}

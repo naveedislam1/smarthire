@@ -32,9 +32,9 @@ class JobRef(Base):
     __tablename__ = "job_refs"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
-    required_skills: Mapped[list[str]] = mapped_column(
-        JSONList, default=list, nullable=False
-    )
+    # The owning recruiter (scopes who may read the job's scores).
+    recruiter_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
+    required_skills: Mapped[list[str]] = mapped_column(JSONList, default=list, nullable=False)
 
 
 class ApplicationScore(TimestampMixin, Base):
@@ -46,6 +46,4 @@ class ApplicationScore(TimestampMixin, Base):
     job_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     candidate_id: Mapped[uuid.UUID] = mapped_column(nullable=False, index=True)
     score: Mapped[float] = mapped_column(Float, nullable=False)
-    matched_skills: Mapped[list[str]] = mapped_column(
-        JSONList, default=list, nullable=False
-    )
+    matched_skills: Mapped[list[str]] = mapped_column(JSONList, default=list, nullable=False)

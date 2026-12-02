@@ -4,7 +4,7 @@ from __future__ import annotations  # the `list` method shadows the builtin
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.enums import ACTIVE_APPLICATION_STATUSES, ApplicationStatus
@@ -25,9 +25,7 @@ class ApplicationRepository:
     async def get(self, application_id: uuid.UUID) -> Application | None:
         return await self.session.get(Application, application_id)
 
-    async def get_for_pair(
-        self, job_id: uuid.UUID, candidate_id: uuid.UUID
-    ) -> Application | None:
+    async def get_for_pair(self, job_id: uuid.UUID, candidate_id: uuid.UUID) -> Application | None:
         return await self.session.scalar(
             select(Application).where(
                 Application.job_id == job_id,
@@ -54,9 +52,18 @@ class ApplicationRepository:
         job_id: uuid.UUID | None = None,
         candidate_id: uuid.UUID | None = None,
         status: ApplicationStatus | None = None,
+        recruiter_id: uuid.UUID | None = None,
     ) -> tuple[list[Application], int]:
         stmt = select(Application)
         count_stmt = select(func.count()).select_from(Application)
+        if recruiter_id is not None:
+            # Only applications to this recruiter's jobs (or jobs whose owner is
+            # not known yet — events from before ownership was tracked).
+            owned = select(JobRef.id).where(
+                or_(JobRef.recruiter_id == recruiter_id, JobRef.recruiter_id.is_(None))
+            )
+            stmt = stmt.where(Application.job_id.in_(owned))
+            count_stmt = count_stmt.where(Application.job_id.in_(owned))
         for column, value in (
             (Application.job_id, job_id),
             (Application.candidate_id, candidate_id),

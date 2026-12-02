@@ -86,9 +86,7 @@ async def test_application_created_computes_score_and_stages_event(factory) -> N
 
         # An application.scored event was staged in the outbox.
         out = (
-            await s.scalars(
-                select(OutboxEvent).where(OutboxEvent.type == APPLICATION_SCORED)
-            )
+            await s.scalars(select(OutboxEvent).where(OutboxEvent.type == APPLICATION_SCORED))
         ).all()
         assert len(out) == 1
         row = out[0]
@@ -139,10 +137,67 @@ async def test_redelivery_is_idempotent(factory) -> None:
     await consumers.handle_event(env)  # redelivery
 
     async with factory() as s:
-        count = await s.scalar(
-            select(func.count()).select_from(ApplicationScore)
-        )
+        count = await s.scalar(select(func.count()).select_from(ApplicationScore))
         assert count == 1
         score = await s.get(ApplicationScore, app_id)
         assert score.score == pytest.approx(1.0)
         assert score.matched_skills == ["python"]
+
+
+async def test_skill_changes_rescore_existing_applications(factory) -> None:
+    cid, jid, app_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+
+    async def send(event_type, **data):
+        await consumers.handle_event(EventEnvelope(type=event_type, data=data))
+
+    await send(CANDIDATE_UPSERTED, id=str(cid), skills=["python"])
+    await send(JOB_UPSERTED, id=str(jid), status="ready", required_skills=["python", "kafka"])
+    await send(APPLICATION_CREATED, id=str(app_id), job_id=str(jid), candidate_id=str(cid))
+
+    async def current() -> float:
+        async with factory() as s:
+            return (await s.get(ApplicationScore, app_id)).score
+
+    assert await current() == pytest.approx(0.5)
+    await send(CANDIDATE_UPSERTED, id=str(cid), skills=["python", "kafka"])  # learned kafka
+    assert await current() == pytest.approx(1.0)
+    await send(
+        JOB_UPSERTED, id=str(jid), status="ready", required_skills=["python", "kafka", "aws", "go"]
+    )
+    assert await current() == pytest.approx(0.5)
+    # An unchanged job does not re-announce anything.
+    await send(
+        JOB_UPSERTED, id=str(jid), status="ready", required_skills=["python", "kafka", "aws", "go"]
+    )
+
+    async with factory() as s:
+        scored = (
+            await s.scalars(select(OutboxEvent).where(OutboxEvent.type == APPLICATION_SCORED))
+        ).all()
+        assert [e.payload["data"]["rescored"] for e in scored] == [False, True, True]
+
+
+async def test_job_keywords_are_used_when_no_skills_listed(factory) -> None:
+    cid, jid, app_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    await consumers.handle_event(
+        EventEnvelope(type=CANDIDATE_UPSERTED, data={"id": str(cid), "skills": ["go"]})
+    )
+    await consumers.handle_event(
+        EventEnvelope(
+            type=JOB_UPSERTED,
+            data={
+                "id": str(jid),
+                "status": "ready",
+                "required_skills": [],
+                "extracted_keywords": ["go", "grpc"],
+            },
+        )
+    )
+    await consumers.handle_event(
+        EventEnvelope(
+            type=APPLICATION_CREATED,
+            data={"id": str(app_id), "job_id": str(jid), "candidate_id": str(cid)},
+        )
+    )
+    async with factory() as s:
+        assert (await s.get(ApplicationScore, app_id)).score == pytest.approx(0.5)

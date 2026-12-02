@@ -23,6 +23,15 @@ class NotificationsSettings(BaseServiceSettings):
     smtp_password: str | None = None
     smtp_starttls: bool = False
 
+    # --- Delivery ---
+    # "inline": the Kafka consumer sends the email itself (simple; used in tests).
+    # "celery": the consumer only records the notification and queues a Celery
+    # task on RabbitMQ; a separate worker sends it, retrying with backoff. Slow
+    # or failing SMTP then never holds up event consumption.
+    email_delivery: Literal["inline", "celery"] = "inline"
+    celery_broker_url: str = "amqp://guest:guest@localhost:5672//"
+    email_max_retries: int = 5
+
 
 @lru_cache
 def get_settings() -> NotificationsSettings:

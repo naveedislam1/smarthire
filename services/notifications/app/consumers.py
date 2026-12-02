@@ -11,6 +11,9 @@ event does not create a second notification. If the email failed last time
 (``email_status`` still ``pending``), the redelivery sends it; if it was sent, the
 redelivery does nothing. A send failure raises, so the shared consumer retries and
 finally dead-letters the event — it is never silently lost.
+
+With ``EMAIL_DELIVERY=celery`` the consumer only records the notification and
+queues ``deliver_notification`` on RabbitMQ; the Celery worker sends it.
 """
 
 import uuid
@@ -45,6 +48,7 @@ from app.models import (
     Notification,
 )
 from app.sender import build_sender
+from app.tasks import deliver_notification
 
 logger = get_logger(__name__)
 
@@ -139,6 +143,10 @@ async def handle_event(env: EventEnvelope) -> None:
 
         if notification.email_status != EMAIL_PENDING:
             return  # already delivered (or nothing to deliver)
+        if settings.email_delivery == "celery":
+            # Hand the email to a Celery worker (RabbitMQ); it retries on its own.
+            deliver_notification.delay(str(notification.id))
+            return
         await _deliver(session, notification)
 
 
@@ -148,7 +156,8 @@ async def _deliver(session, notification: Notification) -> None:
     if sender.sends_email and not to:
         logger.warning(
             "No email on file for candidate %s; notification %s kept in-app only",
-            notification.candidate_id, notification.id,
+            notification.candidate_id,
+            notification.id,
         )
         notification.email_status = EMAIL_NO_ADDRESS
         await session.commit()

@@ -30,7 +30,9 @@ from smarthire_common.events import (
 )
 from smarthire_common.logging import get_logger
 
+from app.config import settings
 from app.database import SessionFactory
+from app.event_store import build_event_store
 from app.models import (
     ApplicationFact,
     CandidateFact,
@@ -55,13 +57,17 @@ ANALYTICS_TOPICS = [
 
 _INTERVIEW_STATUSES = {"interview", "offer", "hired"}
 
+# Every event is also kept, as received, in the raw event store (MongoDB).
+event_store = build_event_store(settings.mongo_url)
+
 
 def _uuid(value) -> uuid.UUID:
     return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
 
 
 async def handle_event(env: EventEnvelope) -> None:
-    """Apply one event to the fact tables, idempotently."""
+    """Store the raw event, then apply it to the fact tables — both idempotently."""
+    await event_store.append(env)
     async with SessionFactory() as session:
         # Idempotency gate: already applied? do nothing.
         if await session.get(ProcessedEvent, env.event_id) is not None:

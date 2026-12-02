@@ -11,6 +11,8 @@ class AnalyticsSettings(BaseServiceSettings):
     database_url: str = Field(
         default="postgresql+asyncpg://smarthire:smarthire@localhost:5439/analytics"
     )
+    # Raw event history (event_store.py); unset → in-memory.
+    mongo_url: str | None = None
 
 
 @lru_cache

@@ -44,12 +44,8 @@ async def test_get_score_other_candidate_forbidden(
     assert resp.status_code == 403
 
 
-async def test_get_missing_score_404(
-    client: AsyncClient, recruiter_headers: Headers
-) -> None:
-    resp = await client.get(
-        f"/api/v1/scores/{uuid.uuid4()}", headers=recruiter_headers
-    )
+async def test_get_missing_score_404(client: AsyncClient, recruiter_headers: Headers) -> None:
+    resp = await client.get(f"/api/v1/scores/{uuid.uuid4()}", headers=recruiter_headers)
     assert resp.status_code == 404
 
 
@@ -82,3 +78,22 @@ async def test_list_scoped_to_own_for_candidate(
     # Recruiter sees all.
     allv = await client.get("/api/v1/scores", headers=recruiter_headers)
     assert allv.status_code == 200 and allv.json()["total"] == 2
+
+
+async def test_recruiters_only_read_scores_for_their_jobs(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    from app.models import JobRef
+
+    owner_id = uuid.uuid4()
+    job_id = uuid.uuid4()
+    db_session.add(JobRef(id=job_id, recruiter_id=owner_id, required_skills=["python"]))
+    await db_session.commit()
+    app_id = await seed_score(db_session, candidate_id=uuid.uuid4(), job_id=job_id)
+
+    owner = {"Authorization": f"Bearer {make_token('recruiter', str(owner_id))}"}
+    other = {"Authorization": f"Bearer {make_token('recruiter')}"}
+    assert (await client.get(f"/api/v1/scores/{app_id}", headers=owner)).status_code == 200
+    assert (await client.get(f"/api/v1/scores/{app_id}", headers=other)).status_code == 403
+    assert (await client.get("/api/v1/scores", headers=owner)).json()["total"] == 1
+    assert (await client.get("/api/v1/scores", headers=other)).json()["total"] == 0

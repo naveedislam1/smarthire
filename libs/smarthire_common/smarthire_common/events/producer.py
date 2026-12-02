@@ -1,9 +1,12 @@
 """Fail-soft Kafka event publisher.
 
 A Kafka outage must not break the owning service, so publish failures are logged
-and swallowed (the API still succeeds). Hardening to a transactional outbox is a
-follow-up; for now state is committed to the service DB first, then the event is
-emitted best-effort.
+and swallowed (the API still succeeds); services that need delivery guarantees go
+through the transactional outbox, whose relay uses ``try_publish``.
+
+Every message is keyed by the aggregate it is about (the job, candidate or
+application id), so topics can have many partitions — and consumers can scale out
+— while each aggregate's events stay in order on one partition.
 """
 
 from aiokafka import AIOKafkaProducer
@@ -12,6 +15,17 @@ from smarthire_common.events import EventEnvelope
 from smarthire_common.logging import get_logger
 
 logger = get_logger(__name__)
+
+_KEY_FIELDS = ("application_id", "id", "job_id", "candidate_id")
+
+
+def partition_key(envelope: EventEnvelope) -> bytes | None:
+    """The aggregate id the event is about; same key → same partition → order."""
+    for field in _KEY_FIELDS:
+        value = envelope.data.get(field)
+        if value:
+            return str(value).encode()
+    return None
 
 
 class KafkaEventPublisher:
@@ -39,7 +53,7 @@ class KafkaEventPublisher:
             return
         try:
             await self._producer.send_and_wait(
-                topic, envelope.model_dump_json().encode()
+                topic, envelope.model_dump_json().encode(), key=partition_key(envelope)
             )
         except Exception as exc:
             logger.warning("Failed to publish %s: %s", envelope.type, exc)
@@ -55,7 +69,7 @@ class KafkaEventPublisher:
             return False
         try:
             await self._producer.send_and_wait(
-                topic, envelope.model_dump_json().encode()
+                topic, envelope.model_dump_json().encode(), key=partition_key(envelope)
             )
             return True
         except Exception as exc:

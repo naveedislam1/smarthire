@@ -38,6 +38,8 @@ async def handle_event(env: EventEnvelope) -> None:
                 session.add(ref)
             ref.status = data["status"]
             ref.title = data.get("title")
+            if data.get("recruiter_id"):
+                ref.recruiter_id = uuid.UUID(data["recruiter_id"])
             # Older events lack these fields: keep what we have / the defaults.
             if "hiring_stages" in data:
                 ref.hiring_stages = list(data["hiring_stages"] or [])

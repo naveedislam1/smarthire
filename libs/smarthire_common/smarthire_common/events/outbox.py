@@ -60,6 +60,11 @@ async def stage_event(session: AsyncSession, topic: str, envelope: EventEnvelope
     transaction completes. The current trace context is captured here (the
     request's span is still active) so consumers join the same trace.
     """
+    # Contract check at the producer: a payload that breaks its registered schema
+    # fails here, inside the request, instead of in some consumer later.
+    from smarthire_common.events.schemas import validate_event
+
+    validate_event(envelope, topic)
     if not envelope.trace:
         envelope.trace = current_trace_context()
     out = OutboxEvent(

@@ -23,7 +23,12 @@ from smarthire_common.events import (
     KafkaEventPublisher,
     stage_and_commit,
 )
-from smarthire_common.exceptions import ConflictError, NotFoundError, ValidationError
+from smarthire_common.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationError,
+)
 from smarthire_common.pagination import Page
 from smarthire_common.security import CurrentIdentity, ensure_owner
 
@@ -79,9 +84,7 @@ class ApplicationService:
         if job_ref is None:
             raise ValidationError(f"Unknown job {job_id}.")
         if job_ref.status not in _APPLYABLE:
-            raise ValidationError(
-                f"Job is not open for applications (status: {job_ref.status})."
-            )
+            raise ValidationError(f"Job is not open for applications (status: {job_ref.status}).")
 
         existing = await self.repository.get_for_pair(job_id, candidate_id)
         if existing is not None:
@@ -106,11 +109,8 @@ class ApplicationService:
         await self._publish(APPLICATION_CREATED, application, job_ref=job_ref)
         return ApplicationRead.model_validate(application)
 
-    async def get(
-        self, application_id: uuid.UUID, *, identity: CurrentIdentity
-    ) -> ApplicationRead:
-        application = await self._get_or_404(application_id)
-        ensure_owner(identity, application.candidate_id, allow_roles=(Role.RECRUITER,))
+    async def get(self, application_id: uuid.UUID, *, identity: CurrentIdentity) -> ApplicationRead:
+        application = await self._get_accessible(application_id, identity)
         return ApplicationRead.model_validate(application)
 
     async def list(
@@ -123,11 +123,20 @@ class ApplicationService:
         status: ApplicationStatus | None = None,
         identity: CurrentIdentity,
     ) -> Page[ApplicationRead]:
-        # Candidates only ever see their own applications; recruiters see all.
+        # Candidates only see their own applications; recruiters only those to
+        # their own jobs.
+        recruiter_id = None
         if identity.role == Role.CANDIDATE:
             candidate_id = identity.user_id
+        else:
+            recruiter_id = identity.user_id
         items, total = await self.repository.list(
-            limit=limit, offset=offset, job_id=job_id, candidate_id=candidate_id, status=status
+            limit=limit,
+            offset=offset,
+            job_id=job_id,
+            candidate_id=candidate_id,
+            status=status,
+            recruiter_id=recruiter_id,
         )
         return Page[ApplicationRead](
             items=[ApplicationRead.model_validate(a) for a in items],
@@ -146,7 +155,7 @@ class ApplicationService:
     ) -> ApplicationRead:
         """Move an application one step through its job's pipeline, or decide it
         (hired / rejected). ``note`` records why, in the stage history."""
-        application = await self._get_or_404(application_id)
+        application = await self._get_accessible(application_id, identity)
         job_ref = await self.repository.get_job_ref(application.job_id)
         stages = job_ref.hiring_stages if job_ref is not None else None
         allowed = allowed_transitions(application.status, stages)
@@ -169,24 +178,24 @@ class ApplicationService:
     async def add_note(
         self, application_id: uuid.UUID, body: str, *, identity: CurrentIdentity
     ) -> NoteRead:
-        await self._get_or_404(application_id)
-        note = ApplicationNote(
-            application_id=application_id, author_id=identity.user_id, body=body
-        )
+        await self._get_accessible(application_id, identity)
+        note = ApplicationNote(application_id=application_id, author_id=identity.user_id, body=body)
         await self.repository.add(note)
         await self.repository.session.commit()
         return NoteRead.model_validate(note)
 
-    async def list_notes(self, application_id: uuid.UUID) -> list[NoteRead]:
-        await self._get_or_404(application_id)
+    async def list_notes(
+        self, application_id: uuid.UUID, *, identity: CurrentIdentity
+    ) -> list[NoteRead]:
+        await self._get_accessible(application_id, identity)
         notes = await self.repository.list_notes(application_id)
         return [NoteRead.model_validate(n) for n in notes]
 
     # --- Interviews ---
     async def schedule_interview(
-        self, application_id: uuid.UUID, payload: InterviewCreate
+        self, application_id: uuid.UUID, payload: InterviewCreate, *, identity: CurrentIdentity
     ) -> InterviewRead:
-        application = await self._get_or_404(application_id)
+        application = await self._get_accessible(application_id, identity)
         if application.status != ApplicationStatus.INTERVIEW:
             raise ValidationError(
                 "Interviews can only be scheduled while the application is in the "
@@ -206,9 +215,14 @@ class ApplicationService:
         return InterviewRead.model_validate(interview)
 
     async def update_interview(
-        self, application_id: uuid.UUID, interview_id: uuid.UUID, payload: InterviewUpdate
+        self,
+        application_id: uuid.UUID,
+        interview_id: uuid.UUID,
+        payload: InterviewUpdate,
+        *,
+        identity: CurrentIdentity,
     ) -> InterviewRead:
-        application = await self._get_or_404(application_id)
+        application = await self._get_accessible(application_id, identity)
         interview = await self.repository.get_interview(application_id, interview_id)
         if interview is None:
             raise NotFoundError(f"Interview {interview_id} not found.")
@@ -217,9 +231,9 @@ class ApplicationService:
             "scheduled_at" in changes or changes.get("status") == InterviewStatus.SCHEDULED
         ):
             raise ValidationError(f"The interview is already {interview.status}.")
-        candidate_visible = (
-            "status" in changes and changes["status"] != interview.status
-        ) or ("scheduled_at" in changes and changes["scheduled_at"] != interview.scheduled_at)
+        candidate_visible = ("status" in changes and changes["status"] != interview.status) or (
+            "scheduled_at" in changes and changes["scheduled_at"] != interview.scheduled_at
+        )
         for field, value in changes.items():
             setattr(interview, field, value)
         await self.repository.session.flush()
@@ -233,8 +247,7 @@ class ApplicationService:
     async def list_interviews(
         self, application_id: uuid.UUID, *, identity: CurrentIdentity
     ) -> list[InterviewRead]:
-        application = await self._get_or_404(application_id)
-        ensure_owner(identity, application.candidate_id, allow_roles=(Role.RECRUITER,))
+        await self._get_accessible(application_id, identity)
         items = [
             InterviewRead.model_validate(i)
             for i in await self.repository.list_interviews(application_id)
@@ -250,9 +263,7 @@ class ApplicationService:
         # Owner-only: a candidate withdraws their own application.
         ensure_owner(identity, application.candidate_id)
         if application.status in TERMINAL_STATUSES:
-            raise ValidationError(
-                f"Cannot withdraw an application in state {application.status}."
-            )
+            raise ValidationError(f"Cannot withdraw an application in state {application.status}.")
         application.status = ApplicationStatus.WITHDRAWN
         application.stage_history = [
             *application.stage_history,
@@ -261,6 +272,21 @@ class ApplicationService:
         application = await self.repository.save(application)
         await self._publish(APPLICATION_WITHDRAWN, application)
         return ApplicationRead.model_validate(application)
+
+    async def _get_accessible(
+        self, application_id: uuid.UUID, identity: CurrentIdentity
+    ) -> Application:
+        """The application, if ``identity`` may see it: the candidate who applied,
+        or the recruiter who owns the job."""
+        application = await self._get_or_404(application_id)
+        if identity.role == Role.RECRUITER:
+            job_ref = await self.repository.get_job_ref(application.job_id)
+            owner = job_ref.recruiter_id if job_ref is not None else None
+            if owner is not None and owner != identity.user_id:
+                raise ForbiddenError("This application is for another recruiter's job.")
+        else:
+            ensure_owner(identity, application.candidate_id)
+        return application
 
     async def _get_or_404(self, application_id: uuid.UUID) -> Application:
         application = await self.repository.get(application_id)

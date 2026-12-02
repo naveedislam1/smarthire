@@ -141,3 +141,28 @@ async def test_interviews(
 
     # Candidates cannot schedule.
     assert (await client.post(url, json=when, headers=headers)).status_code == 403
+
+
+async def test_recruiters_only_work_on_their_own_jobs(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    candidate_user: tuple[uuid.UUID, Headers],
+) -> None:
+    from tests.conftest import make_token
+
+    owner_id, other_id = uuid.uuid4(), uuid.uuid4()
+    owner = {"Authorization": f"Bearer {make_token('recruiter', str(owner_id))}"}
+    other = {"Authorization": f"Bearer {make_token('recruiter', str(other_id))}"}
+    cand, headers = candidate_user
+    await seed_candidate(db_session, cand)
+    job = await seed_job(db_session, recruiter_id=owner_id)
+    app_id = (await _apply(client, job, cand, headers)).json()["id"]
+
+    assert (await client.get(f"/api/v1/applications/{app_id}", headers=other)).status_code == 403
+    assert (await _move(client, app_id, "screening", other)).status_code == 403
+    notes = f"/api/v1/applications/{app_id}/notes"
+    assert (await client.post(notes, json={"body": "x"}, headers=other)).status_code == 403
+    assert (await client.get("/api/v1/applications", headers=other)).json()["total"] == 0
+
+    assert (await client.get("/api/v1/applications", headers=owner)).json()["total"] == 1
+    assert (await _move(client, app_id, "screening", owner)).status_code == 200

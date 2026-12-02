@@ -16,6 +16,7 @@ from smarthire_common.logging import configure_logging, get_logger
 from smarthire_common.observability import setup_telemetry
 from sqlalchemy import text
 
+from app import consumers
 from app.config import settings
 from app.consumers import ANALYTICS_TOPICS, CONSUMER_GROUP, handle_event
 from app.database import engine
@@ -40,6 +41,9 @@ async def lifespan(_: FastAPI):
     consumer_task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await consumer_task
+    close = getattr(consumers.event_store, "close", None)
+    if close is not None:
+        await close()
     await engine.dispose()
 
 
