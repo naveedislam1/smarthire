@@ -5,7 +5,8 @@
 # Each service owns its own database; Kafka carries domain events; Temporal runs
 # the job publishing workflow. The gateway is the single entry point (:8080).
 # Observability: OpenTelemetry traces → collector → Jaeger (:16686); Prometheus
-# (:9090) scrapes /metrics; Grafana (:3000).
+# (:9090) scrapes /metrics; Grafana (:3000). Notification emails land in
+# Mailpit (:8025).
 #
 # NOTE: apply each service's Alembic migrations once before/after first start
 # (see docs/microservices.md) — compose does not auto-migrate.
@@ -114,6 +115,11 @@ services:
     volumes: ["./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
     ports: ["9090:9090"]
 
+  # Local SMTP server that catches every email; view them at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    ports: ["8025:8025", "1025:1025"]
+
   grafana:
     image: grafana/grafana:11.3.0
     environment:
@@ -174,6 +180,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@jobs-db:5432/jobs
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       TEMPORAL_HOST: temporal:7233
+      WORKER_METRICS_PORT: "9464"  # Prometheus scrapes jobs-worker:9464/metrics
     restart: unless-stopped
 
   applications:
@@ -211,6 +218,10 @@ services:
       DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@notifications-db:5432/notifications
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Email every notification through Mailpit (inbox UI: http://localhost:8025).
+      NOTIFICATION_CHANNEL: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
     volumes: ["./keys:/keys:ro"]
     ports: ["8006:8006"]
     restart: unless-stopped

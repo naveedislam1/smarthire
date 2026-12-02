@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, File, Response, UploadFile, status
 from smarthire_common.enums import Role
 from smarthire_common.pagination import Page, PaginationParams
 from smarthire_common.security import CurrentIdentity, ensure_owner
@@ -15,6 +15,7 @@ from app.schemas import (
     CandidateProfileUpsert,
     CandidateRead,
     CandidateUpdate,
+    ResumeRead,
 )
 from app.service import CandidateService
 
@@ -101,3 +102,37 @@ async def get_profile(
 ) -> CandidateProfileRead:
     ensure_owner(identity, candidate_id, allow_roles=_READ_ROLES)
     return await service.get_profile(candidate_id)
+
+
+@router.put("/{candidate_id}/resume", response_model=ResumeRead)
+async def upload_resume(
+    candidate_id: uuid.UUID,
+    service: ServiceDep,
+    identity: IdentityDep,
+    file: Annotated[UploadFile, File(description="Resume as PDF, DOCX or TXT (max 5 MB)")],
+) -> ResumeRead:
+    """Upload (or replace) the resume. Its text is parsed for skills and years of
+    experience, which are merged into the profile."""
+    ensure_owner(identity, candidate_id)
+    data = await file.read()
+    return await service.upload_resume(
+        candidate_id, filename=file.filename, content_type=file.content_type, data=data
+    )
+
+
+@router.get(
+    "/{candidate_id}/resume",
+    response_class=Response,
+    responses={200: {"description": "The resume file"}},
+)
+async def download_resume(
+    candidate_id: uuid.UUID, service: ServiceDep, identity: IdentityDep
+) -> Response:
+    ensure_owner(identity, candidate_id, allow_roles=_READ_ROLES)
+    resume = await service.get_resume(candidate_id)
+    safe_name = resume.filename.replace('"', "")
+    return Response(
+        content=resume.data,
+        media_type=resume.content_type,
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )

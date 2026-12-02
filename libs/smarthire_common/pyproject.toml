@@ -19,7 +19,18 @@ dependencies = [
     "opentelemetry-instrumentation-sqlalchemy>=0.48b0",
     "opentelemetry-instrumentation-httpx>=0.48b0",
     "prometheus-fastapi-instrumentator>=7.0",
+    "prometheus-client>=0.20",
+    # Text extraction from uploaded resumes / job descriptions (documents.py)
+    "pypdf>=5.0",
+    "python-docx>=1.1",
 ]
+
+[dependency-groups]
+dev = ["pytest>=8.3", "pytest-asyncio>=0.24"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
 
 [build-system]
 requires = ["hatchling"]

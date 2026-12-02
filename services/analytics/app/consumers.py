@@ -15,10 +15,12 @@ from smarthire_common.events import (
     APPLICATION_WITHDRAWN,
     CANDIDATE_DELETED,
     CANDIDATE_UPSERTED,
+    EVENT_DEAD_LETTERED,
     JOB_DELETED,
     JOB_UPSERTED,
     TOPIC_APPLICATION,
     TOPIC_CANDIDATE,
+    TOPIC_DEAD_LETTER,
     TOPIC_JOB,
     TOPIC_SCORING,
     TOPIC_USER,
@@ -34,6 +36,7 @@ from app.models import (
     CandidateFact,
     JobFact,
     ProcessedEvent,
+    SystemErrorFact,
     UserFact,
 )
 
@@ -47,6 +50,7 @@ ANALYTICS_TOPICS = [
     TOPIC_APPLICATION,
     TOPIC_SCORING,
     TOPIC_USER,
+    TOPIC_DEAD_LETTER,  # failed background tasks → "system errors"
 ]
 
 _INTERVIEW_STATUSES = {"interview", "offer", "hired"}
@@ -121,6 +125,17 @@ async def handle_event(env: EventEnvelope) -> None:
             af = await session.get(ApplicationFact, _uuid(data["id"]))
             if af is not None:
                 af.status = "withdrawn"
+
+        elif etype == EVENT_DEAD_LETTERED:
+            session.add(
+                SystemErrorFact(
+                    id=env.event_id,
+                    original_topic=str(data.get("original_topic", "")),
+                    consumer_group=str(data.get("consumer_group", "")),
+                    error=str(data.get("error", ""))[:2000],
+                    occurred_at=env.occurred_at,
+                )
+            )
 
         # application.scored (and any unknown type) carries no fact change, but we
         # still record it as processed so redelivery is a no-op.

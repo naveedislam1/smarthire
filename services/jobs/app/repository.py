@@ -15,7 +15,8 @@ class JobRepository:
 
     async def create(self, job: Job) -> Job:
         self.session.add(job)
-        await self.session.commit()
+        # flush, not commit: the service commits this together with its outbox event.
+        await self.session.flush()
         await self.session.refresh(job)
         return job
 
@@ -36,10 +37,12 @@ class JobRepository:
         return items, total
 
     async def update(self, job: Job) -> Job:
-        await self.session.commit()
+        # flush, not commit: the service commits this together with its outbox event.
+        await self.session.flush()
         await self.session.refresh(job)
         return job
 
     async def delete(self, job: Job) -> None:
         await self.session.delete(job)
-        await self.session.commit()
+        # flush, not commit: the service commits this together with its outbox event.
+        await self.session.flush()

@@ -57,3 +57,41 @@ async def test_candidate_upserted(factory) -> None:
     )
     async with factory() as s:
         assert await s.get(CandidateRef, cid) is not None
+
+
+async def test_read_models_carry_pipeline_and_eligibility(factory) -> None:
+    jid, cid = uuid.uuid4(), uuid.uuid4()
+    await consumers.handle_event(
+        EventEnvelope(
+            type=JOB_UPSERTED,
+            data={
+                "id": str(jid),
+                "status": "ready",
+                "title": "Backend Engineer",
+                "hiring_stages": ["interview"],
+                "min_experience_years": 3,
+                "mandatory_skills": ["python"],
+            },
+        )
+    )
+    await consumers.handle_event(
+        EventEnvelope(
+            type=CANDIDATE_UPSERTED,
+            data={"id": str(cid), "skills": ["python"], "experience_years": 4},
+        )
+    )
+    async with factory() as s:
+        job = await s.get(JobRef, jid)
+        assert (job.title, job.hiring_stages, job.min_experience_years, job.mandatory_skills) == (
+            "Backend Engineer", ["interview"], 3, ["python"],
+        )
+        cand = await s.get(CandidateRef, cid)
+        assert (cand.skills, cand.experience_years) == (["python"], 4)
+
+    # An older event without pipeline fields keeps the full default pipeline.
+    old = uuid.uuid4()
+    await consumers.handle_event(
+        EventEnvelope(type=JOB_UPSERTED, data={"id": str(old), "status": "ready"})
+    )
+    async with factory() as s:
+        assert (await s.get(JobRef, old)).hiring_stages == ["screening", "interview", "offer"]

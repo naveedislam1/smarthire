@@ -42,6 +42,21 @@ def _init_tracer_provider(service_name: str, otlp_endpoint: str) -> None:
     _TRACING_STARTED = True
 
 
+def init_tracing(
+    service_name: str, otlp_endpoint: str | None, *, engine: Any | None = None
+) -> None:
+    """Tracing for a process with no web app (e.g. the Temporal worker)."""
+    try:
+        if otlp_endpoint:
+            _init_tracer_provider(service_name, otlp_endpoint)
+        if engine is not None:
+            from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+
+            SQLAlchemyInstrumentor().instrument(engine=getattr(engine, "sync_engine", engine))
+    except Exception as exc:
+        logger.warning("Tracing setup skipped for %s: %s", service_name, exc)
+
+
 def setup_telemetry(
     app: FastAPI,
     *,

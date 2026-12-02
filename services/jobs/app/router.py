@@ -3,8 +3,10 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, File, UploadFile, status
 from smarthire_common.enums import Role
+from smarthire_common.exceptions import ServiceUnavailableError
+from smarthire_common.logging import get_logger
 from smarthire_common.pagination import Page, PaginationParams
 from smarthire_common.security import CurrentIdentity
 
@@ -20,8 +22,25 @@ router = APIRouter(
     dependencies=[Depends(security.get_current_identity)],
 )
 
+logger = get_logger(__name__)
+
 ServiceDep = Annotated[JobService, Depends(get_job_service)]
 RecruiterDep = Annotated[CurrentIdentity, Depends(security.require_role(Role.RECRUITER))]
+PublisherDep = Annotated[JobPublisher, Depends(get_temporal_publisher)]
+
+
+async def _start_workflow(
+    service: JobService, publisher: JobPublisher, job_id: uuid.UUID
+) -> None:
+    try:
+        await publisher.start(str(job_id))
+    except Exception as exc:
+        logger.exception("Could not start publishing workflow for job %s", job_id)
+        await service.mark_start_failed(job_id)
+        raise ServiceUnavailableError(
+            "The publishing workflow could not be started; the job was marked "
+            "failed and can be published again."
+        ) from exc
 
 
 @router.post("", response_model=JobRead, status_code=status.HTTP_201_CREATED)
@@ -37,6 +56,7 @@ async def list_jobs(
     pagination: Annotated[PaginationParams, Depends()],
     status_filter: JobStatus | None = None,
 ) -> Page[JobRead]:
+    # Candidates browse with status_filter=ready (published and processed).
     return await service.list_jobs(
         limit=pagination.limit, offset=pagination.offset, status=status_filter
     )
@@ -49,9 +69,35 @@ async def get_job(job_id: uuid.UUID, service: ServiceDep) -> JobRead:
 
 @router.patch("/{job_id}", response_model=JobRead)
 async def update_job(
-    job_id: uuid.UUID, payload: JobUpdate, service: ServiceDep, recruiter: RecruiterDep
+    job_id: uuid.UUID,
+    payload: JobUpdate,
+    service: ServiceDep,
+    recruiter: RecruiterDep,
+    publisher: PublisherDep,
 ) -> JobRead:
-    return await service.update_job(job_id, payload)
+    # Editing a published job's content re-runs the publishing workflow.
+    job, reprocess = await service.update_job(job_id, payload)
+    if reprocess:
+        await _start_workflow(service, publisher, job_id)
+    return job
+
+
+@router.put("/{job_id}/description-file", response_model=JobRead)
+async def upload_description(
+    job_id: uuid.UUID,
+    service: ServiceDep,
+    recruiter: RecruiterDep,
+    publisher: PublisherDep,
+    file: Annotated[UploadFile, File(description="Job description as PDF, DOCX or TXT")],
+) -> JobRead:
+    """Replace the job description with the text of an uploaded document."""
+    data = await file.read()
+    job, reprocess = await service.replace_description_from_file(
+        job_id, filename=file.filename, content_type=file.content_type, data=data
+    )
+    if reprocess:
+        await _start_workflow(service, publisher, job_id)
+    return job
 
 
 @router.post(
@@ -61,10 +107,10 @@ async def publish_job(
     job_id: uuid.UUID,
     service: ServiceDep,
     recruiter: RecruiterDep,
-    publisher: Annotated[JobPublisher, Depends(get_temporal_publisher)],
+    publisher: PublisherDep,
 ) -> JobRead:
     job = await service.request_publish(job_id)
-    await publisher.start(str(job_id))
+    await _start_workflow(service, publisher, job_id)
     return job
 
 

@@ -202,3 +202,28 @@ async def test_idempotent_replay_does_not_double_count(factory) -> None:
     assert metrics["total_candidates"] == 1
     assert metrics["average_applications_per_candidate"] == pytest.approx(1.0)
     assert metrics["most_applied_jobs"] == [{"job_id": str(JOB1), "count": 1}]
+
+
+async def test_dead_lettered_events_count_as_system_errors(factory) -> None:
+    from smarthire_common.events import EVENT_DEAD_LETTERED
+
+    def dead(group: str) -> EventEnvelope:
+        return EventEnvelope(
+            type=EVENT_DEAD_LETTERED,
+            data={
+                "original_topic": "application-events",
+                "consumer_group": group,
+                "error": "RuntimeError: boom",
+                "attempts": 4,
+                "original_event": {},
+            },
+        )
+
+    first = dead("notifications")
+    for env in (first, first, dead("notifications"), dead("scoring")):  # one redelivery
+        await consumers.handle_event(env)
+
+    async with factory() as session:
+        metrics = await AnalyticsRepository(session).metrics()
+    assert metrics["system_errors"] == 3
+    assert metrics["system_errors_by_consumer"] == {"notifications": 2, "scoring": 1}

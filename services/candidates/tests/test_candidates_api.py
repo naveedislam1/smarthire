@@ -129,3 +129,93 @@ async def test_missing_404(client: AsyncClient, recruiter_headers: Headers) -> N
         f"/api/v1/candidates/{uuid.uuid4()}", headers=recruiter_headers
     )
     assert resp.status_code == 404
+
+
+def _docx(text: str) -> bytes:
+    import io
+
+    from docx import Document
+
+    doc = Document()
+    for line in text.splitlines():
+        doc.add_paragraph(line)
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+async def test_resume_upload_parses_into_profile(
+    client: AsyncClient,
+    candidate_headers: Headers,
+    other_candidate_headers: Headers,
+    recruiter_headers: Headers,
+) -> None:
+    cid = (await _register(client, candidate_headers))["id"]
+    await client.put(
+        f"/api/v1/candidates/{cid}/profile",
+        json={"skills": ["leadership"]},
+        headers=candidate_headers,
+    )
+    data = _docx("Backend engineer\n6 years building Python and Kafka services on AWS.")
+    resp = await client.put(
+        f"/api/v1/candidates/{cid}/resume",
+        files={"file": ("cv.docx", data, "application/octet-stream")},
+        headers=candidate_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["extracted_skills"] == ["python", "kafka", "aws"]
+    assert body["extracted_experience_years"] == 6
+    assert body["filename"] == "cv.docx"
+
+    profile = (
+        await client.get(f"/api/v1/candidates/{cid}/profile", headers=candidate_headers)
+    ).json()
+    assert profile["skills"] == ["leadership", "python", "kafka", "aws"]
+    assert profile["experience_years"] == 6
+    assert profile["resume_url"] == f"/api/v1/candidates/{cid}/resume"
+
+    # Recruiters (and the owner) can download it; other candidates cannot.
+    dl = await client.get(f"/api/v1/candidates/{cid}/resume", headers=recruiter_headers)
+    assert dl.status_code == 200
+    assert dl.content == data
+    other = await client.get(
+        f"/api/v1/candidates/{cid}/resume", headers=other_candidate_headers
+    )
+    assert other.status_code == 403
+    # Another candidate cannot upload to this profile either.
+    put = await client.put(
+        f"/api/v1/candidates/{cid}/resume",
+        files={"file": ("cv.txt", b"python", "text/plain")},
+        headers=other_candidate_headers,
+    )
+    assert put.status_code == 403
+
+    # Updating the profile later keeps the resume link.
+    await client.put(
+        f"/api/v1/candidates/{cid}/profile",
+        json={"skills": ["python"]},
+        headers=candidate_headers,
+    )
+    profile = (
+        await client.get(f"/api/v1/candidates/{cid}/profile", headers=candidate_headers)
+    ).json()
+    assert profile["resume_url"] == f"/api/v1/candidates/{cid}/resume"
+
+
+async def test_resume_rejects_bad_files(client: AsyncClient, candidate_headers: Headers) -> None:
+    cid = (await _register(client, candidate_headers))["id"]
+    bad_type = await client.put(
+        f"/api/v1/candidates/{cid}/resume",
+        files={"file": ("cv.png", b"\x89PNG", "image/png")},
+        headers=candidate_headers,
+    )
+    assert bad_type.status_code == 422
+    empty = await client.put(
+        f"/api/v1/candidates/{cid}/resume",
+        files={"file": ("cv.txt", b"", "text/plain")},
+        headers=candidate_headers,
+    )
+    assert empty.status_code == 422
+    missing = await client.get(f"/api/v1/candidates/{cid}/resume", headers=candidate_headers)
+    assert missing.status_code == 404

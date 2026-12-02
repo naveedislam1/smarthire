@@ -12,6 +12,9 @@ class NotificationRead(BaseModel):
     id: uuid.UUID
     candidate_id: uuid.UUID
     type: str
+    subject: str
     message: str
     read: bool
+    email_status: str
+    emailed_at: datetime | None = None
     created_at: datetime

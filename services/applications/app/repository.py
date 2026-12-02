@@ -1,12 +1,14 @@
 """Applications data access + read-model upserts."""
 
+from __future__ import annotations  # the `list` method shadows the builtin
+
 import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.enums import ACTIVE_APPLICATION_STATUSES, ApplicationStatus
-from app.models import Application, CandidateRef, JobRef
+from app.models import Application, ApplicationNote, CandidateRef, Interview, JobRef
 
 
 class ApplicationRepository:
@@ -15,7 +17,8 @@ class ApplicationRepository:
 
     async def create(self, application: Application) -> Application:
         self.session.add(application)
-        await self.session.commit()
+        # flush, not commit: the service commits this together with its outbox event.
+        await self.session.flush()
         await self.session.refresh(application)
         return application
 
@@ -68,7 +71,8 @@ class ApplicationRepository:
         return items, total
 
     async def save(self, application: Application) -> Application:
-        await self.session.commit()
+        # flush, not commit: the service commits this together with its outbox event.
+        await self.session.flush()
         await self.session.refresh(application)
         return application
 
@@ -78,3 +82,34 @@ class ApplicationRepository:
 
     async def get_candidate_ref(self, candidate_id: uuid.UUID) -> CandidateRef | None:
         return await self.session.get(CandidateRef, candidate_id)
+
+    # --- Notes & interviews ---
+    async def add(self, obj) -> None:
+        self.session.add(obj)
+        # flush, not commit: the service decides when to commit.
+        await self.session.flush()
+        await self.session.refresh(obj)
+
+    async def list_notes(self, application_id: uuid.UUID) -> list[ApplicationNote]:
+        stmt = (
+            select(ApplicationNote)
+            .where(ApplicationNote.application_id == application_id)
+            .order_by(ApplicationNote.created_at.desc())
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def list_interviews(self, application_id: uuid.UUID) -> list[Interview]:
+        stmt = (
+            select(Interview)
+            .where(Interview.application_id == application_id)
+            .order_by(Interview.round)
+        )
+        return list((await self.session.scalars(stmt)).all())
+
+    async def get_interview(
+        self, application_id: uuid.UUID, interview_id: uuid.UUID
+    ) -> Interview | None:
+        interview = await self.session.get(Interview, interview_id)
+        if interview is None or interview.application_id != application_id:
+            return None
+        return interview

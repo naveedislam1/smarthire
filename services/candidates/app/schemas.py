@@ -38,6 +38,22 @@ class CandidateProfileRead(CandidateProfileUpsert):
     updated_at: datetime
 
 
+class ResumeRead(BaseModel):
+    """What was stored and parsed from an uploaded resume."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    candidate_id: uuid.UUID
+    filename: str
+    content_type: str
+    size_bytes: int
+    extracted_skills: list[str]
+    extracted_experience_years: int | None = None
+    uploaded_at: datetime
+    download_url: str
+    text_preview: str
+
+
 class CandidateRead(CandidateBase):
     model_config = ConfigDict(from_attributes=True)
 

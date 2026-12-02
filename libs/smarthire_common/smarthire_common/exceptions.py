@@ -39,6 +39,11 @@ class ForbiddenError(SmartHireError):
     detail = "You do not have permission to perform this action."
 
 
+class ServiceUnavailableError(SmartHireError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    detail = "A dependency is unavailable; please retry shortly."
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(SmartHireError)
     async def _handle(_: Request, exc: SmartHireError) -> JSONResponse:

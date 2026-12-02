@@ -8,7 +8,7 @@ Postgres (prod). ``func.date`` works on both; time-to-hire is computed in Python
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import ApplicationFact, CandidateFact, JobFact, UserFact
+from app.models import ApplicationFact, CandidateFact, JobFact, SystemErrorFact, UserFact
 
 _PUBLISHED_STATUSES = ("published", "ready")
 
@@ -47,6 +47,16 @@ class AnalyticsRepository:
                 .where(JobFact.status == "failed")
             )
         ) or 0
+
+        # Background tasks that failed for good (dead-lettered events), by consumer.
+        error_rows = (
+            await session.execute(
+                select(SystemErrorFact.consumer_group, func.count())
+                .group_by(SystemErrorFact.consumer_group)
+                .order_by(SystemErrorFact.consumer_group)
+            )
+        ).all()
+        system_errors_by_consumer = dict(error_rows)
 
         total_applications = (
             await session.scalar(select(func.count()).select_from(ApplicationFact))
@@ -128,4 +138,6 @@ class AnalyticsRepository:
                 average_applications_per_candidate
             ),
             "failed_workflows": failed_workflows,
+            "system_errors": sum(system_errors_by_consumer.values()),
+            "system_errors_by_consumer": system_errors_by_consumer,
         }

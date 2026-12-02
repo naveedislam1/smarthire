@@ -22,4 +22,9 @@ class MetricsRead(BaseModel):
     average_time_to_hire_seconds: float | None
     most_applied_jobs: list[JobCount]
     average_applications_per_candidate: float
+    # Job-publishing workflows that ended failed.
     failed_workflows: int
+    # Background tasks (event handlers) that failed after retries and were
+    # dead-lettered, in total and per consumer group.
+    system_errors: int = 0
+    system_errors_by_consumer: dict[str, int] = {}

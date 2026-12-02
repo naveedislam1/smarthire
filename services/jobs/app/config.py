@@ -16,6 +16,8 @@ class JobsSettings(BaseServiceSettings):
     temporal_host: str = "localhost:7233"
     temporal_namespace: str = "default"
     temporal_task_queue: str = "smarthire-publishing"
+    # The worker has no web app; it serves Prometheus metrics on this port.
+    worker_metrics_port: int = 9464
 
 
 @lru_cache

@@ -3,7 +3,7 @@
 import uuid
 
 from smarthire_common.models import TimestampMixin, UUIDMixin
-from sqlalchemy import JSON, String
+from sqlalchemy import JSON, Integer, String
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -29,7 +29,14 @@ class Job(UUIDMixin, TimestampMixin, Base):
     required_skills: Mapped[list[str]] = mapped_column(
         JSONList, default=list, nullable=False
     )
+    # Which of the optional pipeline stages (screening → interview → offer) this
+    # job uses; the applications service enforces this order per application.
     hiring_stages: Mapped[list[str]] = mapped_column(
+        JSONList, default=list, nullable=False
+    )
+    # Eligibility rules checked when a candidate applies.
+    min_experience_years: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    mandatory_skills: Mapped[list[str]] = mapped_column(
         JSONList, default=list, nullable=False
     )
     status: Mapped[JobStatus] = mapped_column(

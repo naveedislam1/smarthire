@@ -114,10 +114,16 @@ worker with `uv run python -m app.worker`). See
 ```bash
 uv sync --all-packages
 uv run ruff check libs services
-cd services/auth         && uv run pytest   # and candidates / jobs / applications / gateway
+cd libs/smarthire_common && uv run pytest   # shared lib: consumer retries/DLQ, documents
+cd services/auth         && uv run pytest   # and every other service under services/
 ```
 
 ## Limitations & next steps
+
+Background tasks retry and then dead-letter failed events (nothing is dropped),
+state and events commit in one transaction, and traces follow an event through
+Kafka and Temporal — see
+[docs/week-3-implementation.md §6](docs/week-3-implementation.md#6-reliability-workflow-and-domain-gaps-closed).
 
 **Ownership checks** run alongside role checks (a candidate record is keyed by the
 owner's user id; `security.ensure_owner(...)` enforces it). Deferred by design:

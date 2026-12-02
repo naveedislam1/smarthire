@@ -70,3 +70,16 @@ class ApplicationFact(Base):
     reached_interview: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
+
+
+class SystemErrorFact(Base):
+    """A background task that failed for good: an event a consumer dead-lettered
+    after its retries ran out (fed by ``system.dead_lettered``)."""
+
+    __tablename__ = "system_error_facts"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)  # the DLQ event's id
+    original_topic: Mapped[str] = mapped_column(String(128), nullable=False)
+    consumer_group: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    error: Mapped[str] = mapped_column(String, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
