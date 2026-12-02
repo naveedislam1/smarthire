@@ -14,5 +14,5 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 WORKDIR /repo/services/notifications
 EXPOSE 8006
-CMD ["uv", "run", "--no-sync", "--package", "smarthire-notifications", \
-     "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8006"]
+# Migrate this service's own database, then serve (idempotent; safe on every start).
+CMD ["sh", "-c", "uv run --no-sync --package smarthire-notifications alembic upgrade head && exec uv run --no-sync --package smarthire-notifications uvicorn app.main:app --host 0.0.0.0 --port 8006"]

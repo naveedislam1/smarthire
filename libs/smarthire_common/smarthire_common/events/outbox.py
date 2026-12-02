@@ -29,7 +29,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from smarthire_common.database import Base
 from smarthire_common.events import EventEnvelope
+from smarthire_common.events.tracing import current_trace_context, publish_span
 from smarthire_common.logging import get_logger
+from smarthire_common.metrics import OUTBOX_PUBLISH_FAILURES, OUTBOX_PUBLISHED
 
 logger = get_logger(__name__)
 
@@ -55,8 +57,16 @@ async def stage_event(session: AsyncSession, topic: str, envelope: EventEnvelope
     """Persist an event to the outbox within the caller's transaction.
 
     Call this before committing state so the event is durably stored when the
-    transaction completes.
+    transaction completes. The current trace context is captured here (the
+    request's span is still active) so consumers join the same trace.
     """
+    # Contract check at the producer: a payload that breaks its registered schema
+    # fails here, inside the request, instead of in some consumer later.
+    from smarthire_common.events.schemas import validate_event
+
+    validate_event(envelope, topic)
+    if not envelope.trace:
+        envelope.trace = current_trace_context()
     out = OutboxEvent(
         topic=topic,
         event_id=envelope.event_id,
@@ -69,12 +79,11 @@ async def stage_event(session: AsyncSession, topic: str, envelope: EventEnvelope
 async def stage_and_commit(
     session: AsyncSession, topic: str, envelope: EventEnvelope
 ) -> None:
-    """Stage an event **and commit** so the outbox row is persisted.
+    """Stage an event **and commit** — the state change and the event together.
 
-    ``stage_event`` only adds the row to the session; it is durable only once a
-    commit runs. Callers that stage *after* their state write already committed
-    (so there is no later commit) must use this helper, otherwise the outbox row
-    is rolled back when the session closes and the event is never delivered.
+    Callers make their state change on ``session`` *without* committing (repos
+    ``flush`` instead), then call this: one commit persists both the state and the
+    outbox row, so there is no window where one exists without the other.
     """
     await stage_event(session, topic, envelope)
     await session.commit()
@@ -105,11 +114,17 @@ async def relay_once(session_factory: async_sessionmaker[AsyncSession], publishe
             sent = 0
             for ev in pending:
                 envelope = EventEnvelope(**ev.payload)
-                ok = await publisher.try_publish(ev.topic, envelope)
+                with publish_span(
+                    event_type=envelope.type, topic=ev.topic, carrier=envelope.trace
+                ):
+                    ok = await publisher.try_publish(ev.topic, envelope)
                 if ok:
                     ev.published = True
                     ev.published_at = datetime.now(UTC)
                     sent += 1
+                    OUTBOX_PUBLISHED.labels(ev.topic).inc()
+                else:
+                    OUTBOX_PUBLISH_FAILURES.labels(ev.topic).inc()
             # commit will persist published flags
         return sent
 

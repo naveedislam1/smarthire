@@ -1,5 +1,7 @@
 # Prometheus scrape config for SmartHire services.
-# Each service exposes /metrics via prometheus-fastapi-instrumentator.
+# Each service exposes /metrics: HTTP metrics (prometheus-fastapi-instrumentator)
+# plus background-work metrics from smarthire_common.metrics (events consumed /
+# failed / dead-lettered, outbox publishing, workflow outcomes).
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
@@ -17,5 +19,8 @@ scrape_configs:
           - scoring:8005
           - notifications:8006
           - analytics:8007
+          - search:8008
+          - ai-assistant:8009
+          - jobs-worker:9464  # Temporal worker: workflow + activity metrics
         labels:
           stack: smarthire

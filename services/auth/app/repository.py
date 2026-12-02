@@ -14,7 +14,8 @@ class UserRepository:
 
     async def create(self, user: User) -> User:
         self.session.add(user)
-        await self.session.commit()
+        # flush, not commit: the service commits this together with its outbox event.
+        await self.session.flush()
         await self.session.refresh(user)
         return user
 

@@ -86,18 +86,18 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     app.dependency_overrides.clear()
 
 
-async def seed_job(db_session: AsyncSession, status: str = "ready") -> uuid.UUID:
+async def seed_job(db_session: AsyncSession, status: str = "ready", **fields) -> uuid.UUID:
     jid = uuid.uuid4()
-    db_session.add(JobRef(id=jid, status=status))
+    db_session.add(JobRef(id=jid, status=status, **fields))
     await db_session.commit()
     return jid
 
 
 async def seed_candidate(
-    db_session: AsyncSession, cid: uuid.UUID | None = None
+    db_session: AsyncSession, cid: uuid.UUID | None = None, **fields
 ) -> uuid.UUID:
     cid = cid or uuid.uuid4()
-    db_session.add(CandidateRef(id=cid))
+    db_session.add(CandidateRef(id=cid, **fields))
     await db_session.commit()
     return cid
 

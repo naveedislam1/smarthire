@@ -6,19 +6,59 @@
   },
   "auth": {
     "type": "bearer",
-    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:8080" },
-    { "key": "recruiterEmail", "value": "recruiter@example.com" },
-    { "key": "recruiterPassword", "value": "password123" },
-    { "key": "candidateEmail", "value": "user@example.com" },
-    { "key": "candidatePassword", "value": "password123" },
-    { "key": "accessToken", "value": "" },
-    { "key": "refreshToken", "value": "" },
-    { "key": "jobId", "value": "" },
-    { "key": "candidateId", "value": "" },
-    { "key": "applicationId", "value": "" }
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "recruiterEmail",
+      "value": "recruiter@example.com"
+    },
+    {
+      "key": "recruiterPassword",
+      "value": "password123"
+    },
+    {
+      "key": "candidateEmail",
+      "value": "user@example.com"
+    },
+    {
+      "key": "candidatePassword",
+      "value": "password123"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "jobId",
+      "value": ""
+    },
+    {
+      "key": "candidateId",
+      "value": ""
+    },
+    {
+      "key": "applicationId",
+      "value": ""
+    },
+    {
+      "key": "interviewId",
+      "value": ""
+    }
   ],
   "item": [
     {
@@ -27,21 +67,41 @@
         {
           "name": "Register recruiter",
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/auth/register",
-            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{recruiterEmail}}\",\n  \"password\": \"{{recruiterPassword}}\",\n  \"full_name\": \"Rita Recruiter\",\n  \"role\": \"recruiter\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{recruiterEmail}}\",\n  \"password\": \"{{recruiterPassword}}\",\n  \"full_name\": \"Rita Recruiter\",\n  \"role\": \"recruiter\"\n}"
+            }
           }
         },
         {
           "name": "Register candidate",
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/auth/register",
-            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{candidateEmail}}\",\n  \"password\": \"{{candidatePassword}}\",\n  \"full_name\": \"Cara Candidate\",\n  \"role\": \"candidate\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{candidateEmail}}\",\n  \"password\": \"{{candidatePassword}}\",\n  \"full_name\": \"Cara Candidate\",\n  \"role\": \"candidate\"\n}"
+            }
           }
         },
         {
@@ -60,15 +120,28 @@
             }
           ],
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/auth/login",
             "body": {
               "mode": "urlencoded",
               "urlencoded": [
-                { "key": "username", "value": "{{recruiterEmail}}" },
-                { "key": "password", "value": "{{recruiterPassword}}" }
+                {
+                  "key": "username",
+                  "value": "{{recruiterEmail}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{recruiterPassword}}"
+                }
               ]
             }
           }
@@ -89,15 +162,28 @@
             }
           ],
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/auth/login",
             "body": {
               "mode": "urlencoded",
               "urlencoded": [
-                { "key": "username", "value": "{{candidateEmail}}" },
-                { "key": "password", "value": "{{candidatePassword}}" }
+                {
+                  "key": "username",
+                  "value": "{{candidateEmail}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{candidatePassword}}"
+                }
               ]
             }
           }
@@ -115,23 +201,45 @@
             }
           ],
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/auth/refresh",
-            "body": { "mode": "raw", "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}"
+            }
           }
         },
         {
           "name": "Me",
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/auth/me" }
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/auth/me"
+          }
         }
       ]
     },
     {
       "name": "Meta",
       "item": [
-        { "name": "Gateway health", "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/health" } }
+        {
+          "name": "Gateway health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
       ]
     },
     {
@@ -152,7 +260,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/jobs",
             "body": {
               "mode": "raw",
@@ -160,20 +273,91 @@
             }
           }
         },
-        { "name": "List jobs", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/jobs?limit=20&offset=0" } },
-        { "name": "List published jobs", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/jobs?status_filter=published" } },
-        { "name": "Get job", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/jobs/{{jobId}}" } },
+        {
+          "name": "List jobs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/jobs?limit=20&offset=0"
+          }
+        },
+        {
+          "name": "List published jobs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/jobs?status_filter=published"
+          }
+        },
+        {
+          "name": "Get job",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/jobs/{{jobId}}"
+          }
+        },
         {
           "name": "Update job (recruiter)",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/jobs/{{jobId}}",
-            "body": { "mode": "raw", "raw": "{\n  \"title\": \"Senior Backend Engineer\",\n  \"required_skills\": [\"python\", \"fastapi\", \"kafka\"]\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Senior Backend Engineer\",\n  \"required_skills\": [\"python\", \"fastapi\", \"kafka\"]\n}"
+            }
           }
         },
-        { "name": "Publish job (recruiter, 202 → processing)", "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/jobs/{{jobId}}/publish" } },
-        { "name": "Delete job (recruiter)", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/jobs/{{jobId}}" } }
+        {
+          "name": "Publish job (recruiter, 202 → processing)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/jobs/{{jobId}}/publish"
+          }
+        },
+        {
+          "name": "Delete job (recruiter)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/jobs/{{jobId}}"
+          }
+        },
+        {
+          "name": "Search jobs (text, skill, location, type)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/jobs?q=engineer&skill=python&location=remote&employment_type=full_time",
+            "description": "Candidates only ever see published jobs; drafts return 404 to them."
+          }
+        },
+        {
+          "name": "My jobs (recruiter)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/jobs?mine=true"
+          }
+        },
+        {
+          "name": "Replace description from file (PDF/DOCX/TXT, owner only)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/jobs/{{jobId}}/description-file",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "job-description.pdf"
+                }
+              ]
+            },
+            "description": "Only the recruiter who owns the job; other recruiters get 403. A live job is reprocessed."
+          }
+        }
       ]
     },
     {
@@ -196,25 +380,155 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Idempotency-Key", "value": "{{$guid}}", "description": "Optional: makes retries safe" }
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Optional: makes retries safe"
+              }
             ],
             "url": "{{baseUrl}}/api/v1/applications",
-            "body": { "mode": "raw", "raw": "{\n  \"job_id\": \"{{jobId}}\",\n  \"candidate_id\": \"{{candidateId}}\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"job_id\": \"{{jobId}}\",\n  \"candidate_id\": \"{{candidateId}}\"\n}"
+            }
           }
         },
-        { "name": "List applications", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/applications?limit=20&offset=0" } },
-        { "name": "Get application", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/applications/{{applicationId}}" } },
+        {
+          "name": "List applications",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/applications?limit=20&offset=0"
+          }
+        },
+        {
+          "name": "Get application",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/applications/{{applicationId}}"
+          }
+        },
         {
           "name": "Advance stage (recruiter)",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/applications/{{applicationId}}/stage",
-            "body": { "mode": "raw", "raw": "{\n  \"status\": \"screening\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"screening\"\n}"
+            }
           }
         },
-        { "name": "Withdraw (candidate)", "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/applications/{{applicationId}}/withdraw" } }
+        {
+          "name": "Withdraw (candidate)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/applications/{{applicationId}}/withdraw"
+          }
+        },
+        {
+          "name": "Advance stage with a decision note (recruiter)",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/applications/{{applicationId}}/stage",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"interview\",\n  \"note\": \"Strong take-home\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Add note (recruiter)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/applications/{{applicationId}}/notes",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Great portfolio; follow up on salary.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List notes (recruiter)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/applications/{{applicationId}}/notes"
+          }
+        },
+        {
+          "name": "Schedule interview (recruiter)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/applications/{{applicationId}}/interviews",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scheduled_at\": \"2026-12-10T10:00:00Z\",\n  \"interviewer\": \"Grace\",\n  \"location\": \"Room 3\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 created', () => pm.response.code === 201);",
+                  "pm.collectionVariables.set('interviewId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List interviews",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/applications/{{applicationId}}/interviews",
+            "description": "Candidates see their schedule without feedback/ratings."
+          }
+        },
+        {
+          "name": "Record interview outcome (recruiter)",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/v1/applications/{{applicationId}}/interviews/{{interviewId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"completed\",\n  \"feedback\": \"Solid system design\",\n  \"rating\": 4\n}"
+            }
+          }
+        }
       ]
     },
     {
@@ -235,33 +549,163 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/candidates",
-            "body": { "mode": "raw", "raw": "{\n  \"email\": \"ada@example.com\",\n  \"full_name\": \"Ada Lovelace\",\n  \"phone\": \"+1-555-0100\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ada@example.com\",\n  \"full_name\": \"Ada Lovelace\",\n  \"phone\": \"+1-555-0100\"\n}"
+            }
           }
         },
-        { "name": "List candidates (recruiter)", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/candidates?limit=20&offset=0" } },
-        { "name": "Get candidate", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/candidates/{{candidateId}}" } },
+        {
+          "name": "List candidates (recruiter)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/candidates?limit=20&offset=0"
+          }
+        },
+        {
+          "name": "Get candidate",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/candidates/{{candidateId}}"
+          }
+        },
         {
           "name": "Update candidate",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/candidates/{{candidateId}}",
-            "body": { "mode": "raw", "raw": "{\n  \"phone\": \"+1-555-9999\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+1-555-9999\"\n}"
+            }
           }
         },
         {
           "name": "Upsert candidate profile",
           "request": {
             "method": "PUT",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/api/v1/candidates/{{candidateId}}/profile",
-            "body": { "mode": "raw", "raw": "{\n  \"headline\": \"Mathematician & first programmer\",\n  \"skills\": [\"mathematics\", \"algorithms\"],\n  \"experience_years\": 10,\n  \"resume_url\": \"https://example.com/resume.pdf\",\n  \"bio\": \"Pioneer of computing.\"\n}" }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"headline\": \"Mathematician & first programmer\",\n  \"skills\": [\"mathematics\", \"algorithms\"],\n  \"experience_years\": 10,\n  \"resume_url\": \"https://example.com/resume.pdf\",\n  \"bio\": \"Pioneer of computing.\"\n}"
+            }
           }
         },
-        { "name": "Get candidate profile", "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/candidates/{{candidateId}}/profile" } },
-        { "name": "Delete candidate", "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/candidates/{{candidateId}}" } }
+        {
+          "name": "Get candidate profile",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/candidates/{{candidateId}}/profile"
+          }
+        },
+        {
+          "name": "Delete candidate",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/v1/candidates/{{candidateId}}"
+          }
+        },
+        {
+          "name": "Upload resume (PDF/DOCX/TXT)",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/v1/candidates/{{candidateId}}/resume",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "resume.pdf"
+                }
+              ]
+            },
+            "description": "Skills and experience found in the resume are merged into the profile; existing scores are recomputed."
+          }
+        },
+        {
+          "name": "Download resume",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/candidates/{{candidateId}}/resume"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Scoring",
+      "item": [
+        {
+          "name": "List scores for a job (owning recruiter)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/scores?job_id={{jobId}}"
+          }
+        },
+        {
+          "name": "Get application score",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/scores/{{applicationId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "My notifications (candidate)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/notifications"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Analytics",
+      "item": [
+        {
+          "name": "Hiring metrics (recruiter)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/analytics/metrics"
+          }
+        },
+        {
+          "name": "Event timeline for an application (MongoDB)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/analytics/timeline/{{applicationId}}"
+          }
+        },
+        {
+          "name": "Event counts by type",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/analytics/events/counts"
+          }
+        }
       ]
     }
   ]

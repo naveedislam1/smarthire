@@ -2,6 +2,7 @@
 
 import uuid
 
+from smarthire_common.metrics import WORKFLOW_RUNS
 from temporalio import activity
 
 from app.database import SessionFactory
@@ -49,8 +50,8 @@ async def mark_job_ready(job_id: str) -> None:
     async with SessionFactory() as session:
         job = await _load(session, job_id)
         job.status = JobStatus.READY
-        await session.commit()
-        await publish_job_upserted(session, job)
+        await publish_job_upserted(session, job)  # one commit: status + event
+    WORKFLOW_RUNS.labels("job_publishing", "ready").inc()
 
 
 @activity.defn(name=MARK_FAILED)
@@ -58,5 +59,5 @@ async def mark_job_failed(job_id: str) -> None:
     async with SessionFactory() as session:
         job = await _load(session, job_id)
         job.status = JobStatus.FAILED
-        await session.commit()
-        await publish_job_upserted(session, job)
+        await publish_job_upserted(session, job)  # one commit: status + event
+    WORKFLOW_RUNS.labels("job_publishing", "failed").inc()

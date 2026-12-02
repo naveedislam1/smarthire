@@ -5,7 +5,8 @@
 # Each service owns its own database; Kafka carries domain events; Temporal runs
 # the job publishing workflow. The gateway is the single entry point (:8080).
 # Observability: OpenTelemetry traces → collector → Jaeger (:16686); Prometheus
-# (:9090) scrapes /metrics; Grafana (:3000).
+# (:9090) scrapes /metrics; Grafana (:3000). Notification emails land in
+# Mailpit (:8025).
 #
 # NOTE: apply each service's Alembic migrations once before/after first start
 # (see docs/microservices.md) — compose does not auto-migrate.
@@ -56,10 +57,40 @@ services:
     ports: ["5439:5432"]
     healthcheck: {test: ["CMD-SHELL", "pg_isready -U smarthire"], interval: 5s, timeout: 5s, retries: 5}
 
+  ai-db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_USER: smarthire, POSTGRES_PASSWORD: smarthire, POSTGRES_DB: assistant}
+    ports: ["5440:5432"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U smarthire"], interval: 5s, timeout: 5s, retries: 5}
+
   # --- Infra ---
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
+
+  # Celery broker for background email delivery (management UI: http://localhost:15672).
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports: ["5672:5672", "15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  # Raw event history for analytics (timeline queries).
+  mongo:
+    image: mongo:7.0
+    ports: ["27017:27017"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    ports: ["6333:6333", "6334:6334"]
 
   kafka:
     image: apache/kafka:3.8.0
@@ -76,7 +107,57 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      # Topics get 6 partitions so a consumer group can run up to 6 replicas
+      # (`docker compose up --scale scoring=3`); messages are keyed by aggregate id.
+      KAFKA_NUM_PARTITIONS: "6"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
     ports: ["9092:9092", "9094:9094"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  # Creates the event topics up front with the intended partition count (idempotent).
+  kafka-init:
+    image: apache/kafka:3.8.0
+    depends_on:
+      kafka: {condition: service_healthy}
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        for t in candidate-events job-events application-events scoring-events user-events dead-letter-events; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
+            --topic "$$t" --partitions 6 --replication-factor 1
+        done
+    restart: "no"
+
+  # Event contracts (libs/smarthire_common/.../events/schemas.py) live here; the
+  # registry rejects incompatible schema changes (BACKWARD compatibility).
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.7.1
+    depends_on:
+      kafka: {condition: service_healthy}
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+      SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL: backward
+    ports: ["8081:8081"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8081/subjects"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
+  # Registers every event contract on startup (idempotent; fails on a breaking change).
+  schema-init:
+    build: {context: ., dockerfile: services/analytics/Dockerfile}
+    depends_on:
+      schema-registry: {condition: service_healthy}
+    command: ["uv", "run", "--no-sync", "--package", "smarthire-analytics", "python", "-m",
+              "smarthire_common.events.schemas", "register", "--url", "http://schema-registry:8081"]
+    restart: "no"
 
   temporal:
     image: temporalio/auto-setup:1.25.2
@@ -114,6 +195,11 @@ services:
     volumes: ["./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
     ports: ["9090:9090"]
 
+  # Local SMTP server that catches every email; view them at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    ports: ["8025:8025", "1025:1025"]
+
   grafana:
     image: grafana/grafana:11.3.0
     environment:
@@ -134,6 +220,7 @@ services:
       JWT_PRIVATE_KEY_PATH: /keys/jwt_private.pem
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    # Only auth signs tokens: it alone gets the private key.
     volumes: ["./keys:/keys:ro"]
     ports: ["8001:8001"]
     restart: unless-stopped
@@ -147,7 +234,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@candidates-db:5432/candidates
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    volumes: ["./keys:/keys:ro"]
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro"]
     ports: ["8002:8002"]
     restart: unless-stopped
 
@@ -161,7 +248,7 @@ services:
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       TEMPORAL_HOST: temporal:7233
-    volumes: ["./keys:/keys:ro"]
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro"]
     ports: ["8003:8003"]
     restart: unless-stopped
 
@@ -174,6 +261,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@jobs-db:5432/jobs
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       TEMPORAL_HOST: temporal:7233
+      WORKER_METRICS_PORT: "9464"  # Prometheus scrapes jobs-worker:9464/metrics
     restart: unless-stopped
 
   applications:
@@ -185,7 +273,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@applications-db:5432/applications
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    volumes: ["./keys:/keys:ro"]
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro"]
     ports: ["8004:8004"]
     restart: unless-stopped
 
@@ -198,7 +286,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@scoring-db:5432/scoring
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    volumes: ["./keys:/keys:ro"]
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro"]
     ports: ["8005:8005"]
     restart: unless-stopped
 
@@ -206,31 +294,93 @@ services:
     build: {context: ., dockerfile: services/notifications/Dockerfile}
     depends_on:
       notifications-db: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
     environment:
       <<: *otel-endpoint
       DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@notifications-db:5432/notifications
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    volumes: ["./keys:/keys:ro"]
+      # Email every notification through Mailpit (inbox UI: http://localhost:8025).
+      NOTIFICATION_CHANNEL: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      # The consumer queues each email on RabbitMQ; notifications-worker sends it.
+      EMAIL_DELIVERY: celery
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro"]
     ports: ["8006:8006"]
+    restart: unless-stopped
+
+  # Celery worker: sends notification emails, retrying with backoff.
+  notifications-worker:
+    build: {context: ., dockerfile: services/notifications/Dockerfile}
+    depends_on:
+      notifications-db: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    command: ["uv", "run", "--no-sync", "--package", "smarthire-notifications",
+              "celery", "-A", "app.tasks", "worker", "--loglevel=INFO", "--concurrency=4"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@notifications-db:5432/notifications
+      NOTIFICATION_CHANNEL: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
     restart: unless-stopped
 
   analytics:
     build: {context: ., dockerfile: services/analytics/Dockerfile}
     depends_on:
       analytics-db: {condition: service_healthy}
+      mongo: {condition: service_healthy}
     environment:
       <<: *otel-endpoint
       DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@analytics-db:5432/analytics
+      MONGO_URL: mongodb://mongo:27017
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    volumes: ["./keys:/keys:ro"]
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro"]
     ports: ["8007:8007"]
+    restart: unless-stopped
+
+  search:
+    build: {context: ., dockerfile: services/search/Dockerfile}
+    depends_on: [qdrant, kafka]
+    environment:
+      <<: *otel-endpoint
+      QDRANT_URL: http://qdrant:6333
+      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      FASTEMBED_CACHE_PATH: /cache/fastembed
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro", "fastembed-cache:/cache/fastembed"]
+    ports: ["8008:8008"]
+    restart: unless-stopped
+
+  # Part B: GenAI assistant (LangGraph + Claude). Reads the search service's
+  # Qdrant index read-only. Set ANTHROPIC_API_KEY in your shell (or .env) before
+  # `docker compose up`; LLM_PROVIDER=offline runs without a key (rule-based).
+  ai-assistant:
+    build: {context: ., dockerfile: services/ai-assistant/Dockerfile}
+    depends_on:
+      ai-db: {condition: service_healthy}
+      qdrant: {condition: service_started}
+      kafka: {condition: service_started}
+    environment:
+      <<: *otel-endpoint
+      DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@ai-db:5432/assistant
+      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      QDRANT_URL: http://qdrant:6333
+      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # The embedding model is downloaded once and kept across container restarts.
+      FASTEMBED_CACHE_PATH: /cache/fastembed
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro", "fastembed-cache:/cache/fastembed"]
+    ports: ["8009:8009"]
     restart: unless-stopped
 
   gateway:
     build: {context: ., dockerfile: services/gateway/Dockerfile}
-    depends_on: [auth, candidates, jobs, applications, scoring, notifications, analytics, redis]
+    depends_on: [auth, candidates, jobs, applications, scoring, notifications, analytics, search, ai-assistant, redis]
     environment:
       <<: *otel-endpoint
       AUTH_SERVICE_URL: http://auth:8001
@@ -240,6 +390,12 @@ services:
       SCORING_SERVICE_URL: http://scoring:8005
       NOTIFICATIONS_SERVICE_URL: http://notifications:8006
       ANALYTICS_SERVICE_URL: http://analytics:8007
+      SEARCH_SERVICE_URL: http://search:8008
+      AI_ASSISTANT_SERVICE_URL: http://ai-assistant:8009
       REDIS_URL: redis://redis:6379/0
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
     ports: ["8080:8080"]
     restart: unless-stopped
+
+volumes:
+  fastembed-cache:

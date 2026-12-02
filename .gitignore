@@ -17,3 +17,4 @@ keys/*.pem
 .DS_Store
 .idea/
 .vscode/
+scripts/.seed-out.json

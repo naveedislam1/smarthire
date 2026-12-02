@@ -13,12 +13,16 @@ from smarthire_common.events import (
     APPLICATION_CREATED,
     APPLICATION_STAGE_CHANGED,
     APPLICATION_WITHDRAWN,
+    ASSISTANT_QUERY,
     CANDIDATE_DELETED,
     CANDIDATE_UPSERTED,
+    EVENT_DEAD_LETTERED,
     JOB_DELETED,
     JOB_UPSERTED,
     TOPIC_APPLICATION,
+    TOPIC_ASSISTANT,
     TOPIC_CANDIDATE,
+    TOPIC_DEAD_LETTER,
     TOPIC_JOB,
     TOPIC_SCORING,
     TOPIC_USER,
@@ -28,12 +32,16 @@ from smarthire_common.events import (
 )
 from smarthire_common.logging import get_logger
 
+from app.config import settings
 from app.database import SessionFactory
+from app.event_store import build_event_store
 from app.models import (
     ApplicationFact,
+    AssistantFact,
     CandidateFact,
     JobFact,
     ProcessedEvent,
+    SystemErrorFact,
     UserFact,
 )
 
@@ -47,9 +55,14 @@ ANALYTICS_TOPICS = [
     TOPIC_APPLICATION,
     TOPIC_SCORING,
     TOPIC_USER,
+    TOPIC_DEAD_LETTER,  # failed background tasks → "system errors"
+    TOPIC_ASSISTANT,  # Part B: AI assistant usage
 ]
 
 _INTERVIEW_STATUSES = {"interview", "offer", "hired"}
+
+# Every event is also kept, as received, in the raw event store (MongoDB).
+event_store = build_event_store(settings.mongo_url)
 
 
 def _uuid(value) -> uuid.UUID:
@@ -57,7 +70,8 @@ def _uuid(value) -> uuid.UUID:
 
 
 async def handle_event(env: EventEnvelope) -> None:
-    """Apply one event to the fact tables, idempotently."""
+    """Store the raw event, then apply it to the fact tables — both idempotently."""
+    await event_store.append(env)
     async with SessionFactory() as session:
         # Idempotency gate: already applied? do nothing.
         if await session.get(ProcessedEvent, env.event_id) is not None:
@@ -121,6 +135,34 @@ async def handle_event(env: EventEnvelope) -> None:
             af = await session.get(ApplicationFact, _uuid(data["id"]))
             if af is not None:
                 af.status = "withdrawn"
+
+        elif etype == ASSISTANT_QUERY:
+            fid = _uuid(data["id"])
+            if await session.get(AssistantFact, fid) is None:
+                session.add(
+                    AssistantFact(
+                        id=fid,
+                        kind=str(data["kind"]),
+                        role=str(data["role"]),
+                        user_id=_uuid(data["user_id"]),
+                        status=str(data.get("status") or "succeeded"),
+                        input_tokens=int(data.get("input_tokens") or 0),
+                        output_tokens=int(data.get("output_tokens") or 0),
+                        latency_ms=int(data.get("latency_ms") or 0),
+                        occurred_at=env.occurred_at,
+                    )
+                )
+
+        elif etype == EVENT_DEAD_LETTERED:
+            session.add(
+                SystemErrorFact(
+                    id=env.event_id,
+                    original_topic=str(data.get("original_topic", "")),
+                    consumer_group=str(data.get("consumer_group", "")),
+                    error=str(data.get("error", ""))[:2000],
+                    occurred_at=env.occurred_at,
+                )
+            )
 
         # application.scored (and any unknown type) carries no fact change, but we
         # still record it as processed so redelivery is a no-op.

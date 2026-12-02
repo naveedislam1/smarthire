@@ -67,7 +67,9 @@ flowchart LR
 
 > Observability (Week 3): every service exports OpenTelemetry traces → Jaeger
 > (:16686) and exposes `/metrics` → Prometheus (:9090) + Grafana (:3000).
-> `search` (Qdrant-backed semantic search) is Week 4, on the `week-4` branch.
+> `search` (Qdrant-backed semantic search) is Week 4; the `ai-assistant` (LangGraph +
+> Claude, :8009) is Week 5 — both on the `week-5` branch
+> ([docs/week-5-implementation.md](docs/week-5-implementation.md)).
 
 Full component + sequence diagrams: [docs/architecture.md](docs/architecture.md#21-detailed-component-diagram).
 
@@ -86,8 +88,13 @@ Full component + sequence diagrams: [docs/architecture.md](docs/architecture.md#
 ## Tech stack
 
 Python 3.12 · FastAPI · SQLAlchemy 2 (async) · PostgreSQL · Alembic · Pydantic v2
-· **Temporal** (job publishing) · **Kafka** (domain events) · Redis (rate limit)
-· PyJWT (RS256) + Argon2 (pwdlib) · Docker Compose · uv · ruff · pytest.
+· **Temporal** (job publishing) · **Kafka** + **Schema Registry** (domain events,
+JSON Schema contracts) · **Celery + RabbitMQ** (email delivery) · **MongoDB**
+(analytics event store) · Redis (rate limit) · PyJWT (RS256) + Argon2 (pwdlib)
+· OpenTelemetry, Prometheus, Grafana, Jaeger · Docker Compose · uv · ruff · pytest
+· GitHub Actions CI.
+
+Product requirements, use cases and traceability: [docs/PRD.md](docs/PRD.md).
 
 ## Run locally
 
@@ -100,12 +107,15 @@ Prerequisites: [uv](https://docs.astral.sh/uv/), Docker.
 # 2. Bring up everything: per-service DBs + Redis + Kafka + Temporal + services
 docker compose up --build
 #    Gateway → http://localhost:8080    Temporal UI → http://localhost:8088
+#    Each service migrates its own database on start; no manual step.
+#    Set ANTHROPIC_API_KEY for the AI assistant (or LLM_PROVIDER=offline without a key).
+#    The first start downloads the embedding model once (cached in a volume).
 ```
 
 Run services from source instead (faster iteration): start infra with
 `docker compose up -d auth-db candidates-db jobs-db applications-db redis kafka temporal`,
-apply each service's migrations (`cd services/<svc> && uv run alembic upgrade head`),
-then run each with `uv run uvicorn app.main:app --port <port>` (and the jobs
+apply each service's migrations (`cd services/<svc> && uv run alembic upgrade head`;
+containers do this themselves), then run each with `uv run uvicorn app.main:app --port <port>` (and the jobs
 worker with `uv run python -m app.worker`). See
 [docs/microservices.md](docs/microservices.md) for the exact commands.
 
@@ -113,17 +123,40 @@ worker with `uv run python -m app.worker`). See
 
 ```bash
 uv sync --all-packages
-uv run ruff check libs services
-cd services/auth         && uv run pytest   # and candidates / jobs / applications / gateway
+uv run ruff check libs services scripts
+./scripts/test-all.sh                       # every package's tests (CI runs the same)
+uv run python scripts/load_test.py --help   # load test against a running stack
 ```
+
+### Running the whole system like QA (needs the stack up)
+
+```bash
+# Gateway rate limit is 120 req/min per client; raise it for the data runs:
+RATE_LIMIT_PER_MINUTE=100000 docker compose up -d --build
+
+uv run python scripts/seed.py        # 3 recruiters, 6 jobs, 12 candidates, applications
+uv run python scripts/e2e.py         # 54 end-to-end checks through the gateway
+./scripts/db_check.sh                # row counts / samples straight from every DB + Mongo
+uv run python scripts/negative.py    # abuse + auth tests, then failure injection
+                                     # (stops/restarts Kafka, RabbitMQ, Qdrant, Mongo,
+                                     #  Redis, a DB, the Temporal worker; poison event)
+```
+
+Findings from running these are in [docs/qa-report.md](docs/qa-report.md).
 
 ## Limitations & next steps
 
-**Ownership checks** run alongside role checks (a candidate record is keyed by the
-owner's user id; `security.ensure_owner(...)` enforces it). Deferred by design:
-**Celery+RabbitMQ** (Kafka-consumer services are used instead), **NoSQL DB**, and
-**Kafka Schema Registry** (events remain JSON `EventEnvelope`). Part B (semantic
-search, AI assistant) is Weeks 4–5.
+Background tasks retry and then dead-letter failed events (nothing is dropped),
+state and events commit in one transaction, and traces follow an event through
+Kafka and Temporal — see
+[docs/week-3-implementation.md §6](docs/week-3-implementation.md#6-reliability-workflow-and-domain-gaps-closed).
+
+**Ownership checks** run alongside role checks: a candidate record is keyed by the
+owner's user id, jobs can only be changed by their recruiter, and recruiters only
+see applications and scores for their own jobs. Dead-lettered events can be
+replayed with `python -m smarthire_common.events.replay`. See
+[docs/week-3-implementation.md §7](docs/week-3-implementation.md#7-remaining-gaps-closed-ownership-scale-tech-stack).
+Part B (semantic search, AI assistant) is Weeks 4–5.
 
 ## Roadmap
 
@@ -133,7 +166,7 @@ search, AI assistant) is Weeks 4–5.
 | 2 | Application workflow + Temporal publishing | ✅ |
 | — | Microservices decomposition (fault isolation) | ✅ |
 | 3 | Background workers (scoring/notifications/analytics) + observability | ✅ |
-| 4 | Embeddings + semantic search (GenAI) | planned (`search` service) |
-| 5 | AI assistant + recommendations | planned (`ai-assistant` service) |
+| 4 | Embeddings + semantic search (GenAI) | ✅ (`search` service, `week-4`/`week-5` branches) |
+| 5 | AI assistant + recommendations (LangGraph + Claude) | ✅ (`ai-assistant` service, `week-5` branch — [docs](docs/week-5-implementation.md)) |
 
 Deep dive: [docs/week-3-implementation.md](docs/week-3-implementation.md).

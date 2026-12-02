@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Candidate, CandidateProfile
+from app.models import Candidate, CandidateProfile, CandidateResume
 
 
 class CandidateRepository:
@@ -14,7 +14,8 @@ class CandidateRepository:
 
     async def create(self, candidate: Candidate) -> Candidate:
         self.session.add(candidate)
-        await self.session.commit()
+        # flush, not commit: the service commits this together with its outbox event.
+        await self.session.flush()
         await self.session.refresh(candidate)
         return candidate
 
@@ -40,13 +41,15 @@ class CandidateRepository:
         return items, total
 
     async def save(self, candidate: Candidate) -> Candidate:
-        await self.session.commit()
+        # flush, not commit: the service commits this together with its outbox event.
+        await self.session.flush()
         await self.session.refresh(candidate)
         return candidate
 
     async def delete(self, candidate: Candidate) -> None:
         await self.session.delete(candidate)
-        await self.session.commit()
+        # flush, not commit: the service commits this together with its outbox event.
+        await self.session.flush()
 
     async def get_profile(self, candidate_id: uuid.UUID) -> CandidateProfile | None:
         return await self.session.scalar(
@@ -54,3 +57,13 @@ class CandidateRepository:
                 CandidateProfile.candidate_id == candidate_id
             )
         )
+
+    async def get_resume(self, candidate_id: uuid.UUID) -> CandidateResume | None:
+        return await self.session.get(CandidateResume, candidate_id)
+
+    async def put_resume(self, resume: CandidateResume) -> CandidateResume:
+        resume = await self.session.merge(resume)
+        # flush, not commit: the service commits this together with its outbox event.
+        await self.session.flush()
+        await self.session.refresh(resume)
+        return resume

@@ -44,7 +44,12 @@ class AuthService:
             TOPIC_USER,
             EventEnvelope(
                 type=USER_REGISTERED,
-                data={"id": str(user.id), "role": user.role.value},
+                data={
+                    "id": str(user.id),
+                    "role": user.role.value,
+                    "email": user.email,
+                    "full_name": user.full_name,
+                },
             ),
         )
         return UserRead.model_validate(user)
