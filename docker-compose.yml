@@ -57,6 +57,12 @@ services:
     ports: ["5439:5432"]
     healthcheck: {test: ["CMD-SHELL", "pg_isready -U smarthire"], interval: 5s, timeout: 5s, retries: 5}
 
+  ai-db:
+    image: postgres:16-alpine
+    environment: {POSTGRES_USER: smarthire, POSTGRES_PASSWORD: smarthire, POSTGRES_DB: assistant}
+    ports: ["5440:5432"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U smarthire"], interval: 5s, timeout: 5s, retries: 5}
+
   # --- Infra ---
   redis:
     image: redis:7-alpine
@@ -255,9 +261,30 @@ services:
     ports: ["8008:8008"]
     restart: unless-stopped
 
+  # Part B: GenAI assistant (LangGraph + Claude). Reads the search service's
+  # Qdrant index read-only. Set ANTHROPIC_API_KEY in your shell (or .env) before
+  # `docker compose up`; LLM_PROVIDER=offline runs without a key (rule-based).
+  ai-assistant:
+    build: {context: ., dockerfile: services/ai-assistant/Dockerfile}
+    depends_on:
+      ai-db: {condition: service_healthy}
+      qdrant: {condition: service_started}
+      kafka: {condition: service_started}
+    environment:
+      <<: *otel-endpoint
+      DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@ai-db:5432/assistant
+      JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      QDRANT_URL: http://qdrant:6333
+      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes: ["./keys:/keys:ro"]
+    ports: ["8009:8009"]
+    restart: unless-stopped
+
   gateway:
     build: {context: ., dockerfile: services/gateway/Dockerfile}
-    depends_on: [auth, candidates, jobs, applications, scoring, notifications, analytics, search, redis]
+    depends_on: [auth, candidates, jobs, applications, scoring, notifications, analytics, search, ai-assistant, redis]
     environment:
       <<: *otel-endpoint
       AUTH_SERVICE_URL: http://auth:8001
@@ -268,6 +295,7 @@ services:
       NOTIFICATIONS_SERVICE_URL: http://notifications:8006
       ANALYTICS_SERVICE_URL: http://analytics:8007
       SEARCH_SERVICE_URL: http://search:8008
+      AI_ASSISTANT_SERVICE_URL: http://ai-assistant:8009
       REDIS_URL: redis://redis:6379/0
     ports: ["8080:8080"]
     restart: unless-stopped

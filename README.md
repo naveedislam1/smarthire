@@ -67,7 +67,9 @@ flowchart LR
 
 > Observability (Week 3): every service exports OpenTelemetry traces → Jaeger
 > (:16686) and exposes `/metrics` → Prometheus (:9090) + Grafana (:3000).
-> `search` (Qdrant-backed semantic search) is Week 4, on the `week-4` branch.
+> `search` (Qdrant-backed semantic search) is Week 4; the `ai-assistant` (LangGraph +
+> Claude, :8009) is Week 5 — both on the `week-5` branch
+> ([docs/week-5-implementation.md](docs/week-5-implementation.md)).
 
 Full component + sequence diagrams: [docs/architecture.md](docs/architecture.md#21-detailed-component-diagram).
 
@@ -139,7 +141,7 @@ search, AI assistant) is Weeks 4–5.
 | 2 | Application workflow + Temporal publishing | ✅ |
 | — | Microservices decomposition (fault isolation) | ✅ |
 | 3 | Background workers (scoring/notifications/analytics) + observability | ✅ |
-| 4 | Embeddings + semantic search (GenAI) | planned (`search` service) |
-| 5 | AI assistant + recommendations | planned (`ai-assistant` service) |
+| 4 | Embeddings + semantic search (GenAI) | ✅ (`search` service, `week-4`/`week-5` branches) |
+| 5 | AI assistant + recommendations (LangGraph + Claude) | ✅ (`ai-assistant` service, `week-5` branch — [docs](docs/week-5-implementation.md)) |
 
 Deep dive: [docs/week-3-implementation.md](docs/week-3-implementation.md).

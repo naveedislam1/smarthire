@@ -20,6 +20,7 @@ scrape_configs:
           - notifications:8006
           - analytics:8007
           - search:8008
+          - ai-assistant:8009
           - jobs-worker:9464  # Temporal worker: workflow + activity metrics
         labels:
           stack: smarthire
