@@ -107,12 +107,15 @@ Prerequisites: [uv](https://docs.astral.sh/uv/), Docker.
 # 2. Bring up everything: per-service DBs + Redis + Kafka + Temporal + services
 docker compose up --build
 #    Gateway → http://localhost:8080    Temporal UI → http://localhost:8088
+#    Each service migrates its own database on start; no manual step.
+#    Set ANTHROPIC_API_KEY for the AI assistant (or LLM_PROVIDER=offline without a key).
+#    The first start downloads the embedding model once (cached in a volume).
 ```
 
 Run services from source instead (faster iteration): start infra with
 `docker compose up -d auth-db candidates-db jobs-db applications-db redis kafka temporal`,
-apply each service's migrations (`cd services/<svc> && uv run alembic upgrade head`),
-then run each with `uv run uvicorn app.main:app --port <port>` (and the jobs
+apply each service's migrations (`cd services/<svc> && uv run alembic upgrade head`;
+containers do this themselves), then run each with `uv run uvicorn app.main:app --port <port>` (and the jobs
 worker with `uv run python -m app.worker`). See
 [docs/microservices.md](docs/microservices.md) for the exact commands.
 
@@ -124,6 +127,22 @@ uv run ruff check libs services scripts
 ./scripts/test-all.sh                       # every package's tests (CI runs the same)
 uv run python scripts/load_test.py --help   # load test against a running stack
 ```
+
+### Running the whole system like QA (needs the stack up)
+
+```bash
+# Gateway rate limit is 120 req/min per client; raise it for the data runs:
+RATE_LIMIT_PER_MINUTE=100000 docker compose up -d --build
+
+uv run python scripts/seed.py        # 3 recruiters, 6 jobs, 12 candidates, applications
+uv run python scripts/e2e.py         # 54 end-to-end checks through the gateway
+./scripts/db_check.sh                # row counts / samples straight from every DB + Mongo
+uv run python scripts/negative.py    # abuse + auth tests, then failure injection
+                                     # (stops/restarts Kafka, RabbitMQ, Qdrant, Mongo,
+                                     #  Redis, a DB, the Temporal worker; poison event)
+```
+
+Findings from running these are in [docs/qa-report.md](docs/qa-report.md).
 
 ## Limitations & next steps
 

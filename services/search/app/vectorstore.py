@@ -11,8 +11,12 @@ from typing import Any
 
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
+from smarthire_common.exceptions import ServiceUnavailableError
+from smarthire_common.logging import get_logger
 
 from app.config import settings
+
+logger = get_logger(__name__)
 
 COLLECTION_JOBS = "jobs"
 COLLECTION_CANDIDATES = "candidates"
@@ -36,9 +40,7 @@ def ensure_collections(client: QdrantClient | None = None) -> None:
         if name not in existing:
             client.create_collection(
                 collection_name=name,
-                vectors_config=VectorParams(
-                    size=settings.vector_size, distance=Distance.COSINE
-                ),
+                vectors_config=VectorParams(size=settings.vector_size, distance=Distance.COSINE),
             )
 
 
@@ -56,9 +58,7 @@ def upsert(
     )
 
 
-def delete(
-    collection: str, point_id: str, client: QdrantClient | None = None
-) -> None:
+def delete(collection: str, point_id: str, client: QdrantClient | None = None) -> None:
     client = client or get_client()
     client.delete(collection_name=collection, points_selector=[point_id])
 
@@ -70,10 +70,11 @@ def search(
     client: QdrantClient | None = None,
 ) -> list[dict[str, Any]]:
     client = client or get_client()
-    response = client.query_points(
-        collection_name=collection, query=vector, limit=limit
-    )
+    try:
+        response = client.query_points(collection_name=collection, query=vector, limit=limit)
+    except Exception as exc:  # vector DB down / unreachable / collection missing
+        logger.warning("Vector search failed on %s: %s", collection, exc)
+        raise ServiceUnavailableError("Search is temporarily unavailable.") from exc
     return [
-        {"id": hit.id, "score": hit.score, "payload": hit.payload or {}}
-        for hit in response.points
+        {"id": hit.id, "score": hit.score, "payload": hit.payload or {}} for hit in response.points
     ]

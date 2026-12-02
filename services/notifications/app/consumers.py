@@ -16,8 +16,9 @@ With ``EMAIL_DELIVERY=celery`` the consumer only records the notification and
 queues ``deliver_notification`` on RabbitMQ; the Celery worker sends it.
 """
 
+import asyncio
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from smarthire_common.events import (
     APPLICATION_CREATED,
@@ -145,7 +146,10 @@ async def handle_event(env: EventEnvelope) -> None:
             return  # already delivered (or nothing to deliver)
         if settings.email_delivery == "celery":
             # Hand the email to a Celery worker (RabbitMQ); it retries on its own.
-            deliver_notification.delay(str(notification.id))
+            # If the broker is down the row simply stays ``pending`` and the
+            # requeue sweeper below picks it up — the event must not fail (it would
+            # be retried and then dead-lettered although the notification exists).
+            await _enqueue(notification.id)
             return
         await _deliver(session, notification)
 
@@ -168,6 +172,50 @@ async def _deliver(session, notification: Notification) -> None:
     notification.email_status = EMAIL_SENT if sender.sends_email else EMAIL_DISABLED
     notification.emailed_at = datetime.now(UTC) if sender.sends_email else None
     await session.commit()
+
+
+async def _enqueue(notification_id: uuid.UUID) -> bool:
+    """Queue the email task without blocking the event loop or failing the caller."""
+    try:
+        await asyncio.to_thread(deliver_notification.delay, str(notification_id))
+        return True
+    except Exception as exc:  # noqa: BLE001 - broker down; sweeper retries later
+        logger.warning("Could not queue email for %s (broker down?): %s", notification_id, exc)
+        return False
+
+
+async def requeue_pending(older_than_seconds: float = 60, limit: int = 200) -> int:
+    """Re-queue emails whose task never reached the broker (e.g. RabbitMQ was down
+    when the event arrived). Tasks are idempotent, so a duplicate is harmless."""
+    cutoff = datetime.now(UTC) - timedelta(seconds=older_than_seconds)
+    async with SessionFactory() as session:
+        ids = (
+            await session.scalars(
+                select(Notification.id)
+                .where(Notification.email_status == EMAIL_PENDING, Notification.created_at < cutoff)
+                .order_by(Notification.created_at)
+                .limit(limit)
+            )
+        ).all()
+    queued = 0
+    for notification_id in ids:
+        if not await _enqueue(notification_id):
+            break  # broker still down; try again next pass
+        queued += 1
+    if queued:
+        logger.info("Re-queued %d pending email(s)", queued)
+    return queued
+
+
+async def run_requeue_loop(interval_seconds: float = 30) -> None:
+    if settings.email_delivery != "celery":
+        return
+    while True:
+        await asyncio.sleep(interval_seconds)
+        try:
+            await requeue_pending()
+        except Exception:  # noqa: BLE001 - never let the sweeper die
+            logger.exception("Requeue pass failed")
 
 
 async def run_notifications_consumer(bootstrap_servers: str) -> None:

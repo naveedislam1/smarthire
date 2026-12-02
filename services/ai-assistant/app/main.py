@@ -30,12 +30,25 @@ from app.worker import TaskWorker
 logger = get_logger(__name__)
 
 
+async def _warm_up_embedder() -> None:
+    """Download/load the embedding model at startup (cached in a volume), not during
+    the first shortlist request, which would exceed the gateway timeout."""
+    try:
+        from app.retrieval import FastEmbedEmbedder
+
+        await asyncio.to_thread(FastEmbedEmbedder().embed, ["warm up"])
+        logger.info("Embedding model ready")
+    except Exception:
+        logger.exception("Embedding model warm-up failed; it will load on first use")
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     configure_logging(settings.log_level)
     await publisher.start()
     stop = asyncio.Event()
     tasks = [
+        asyncio.create_task(_warm_up_embedder()),
         asyncio.create_task(run_assistant_consumer(settings.kafka_bootstrap_servers)),
         asyncio.create_task(run_outbox_relay(SessionFactory, publisher, shutdown_event=stop)),
     ]

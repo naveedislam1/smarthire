@@ -17,10 +17,21 @@ from smarthire_common.observability import setup_telemetry
 
 from app.config import settings
 from app.consumers import run_search_consumer
+from app.embedder import get_embedder
 from app.router import router as search_router
 from app.vectorstore import ensure_collections, get_client
 
 logger = get_logger(__name__)
+
+
+async def _warm_up_embedder() -> None:
+    """Load (and, on first run, download) the embedding model at startup instead of
+    during the first user request, which would time out at the gateway."""
+    try:
+        await asyncio.to_thread(get_embedder().embed, ["warm up"])
+        logger.info("Embedding model ready")
+    except Exception:
+        logger.exception("Embedding model warm-up failed; it will load on first use")
 
 
 @asynccontextmanager
@@ -34,11 +45,13 @@ async def lifespan(_: FastAPI):
     consumer_task = asyncio.create_task(
         run_search_consumer(settings.kafka_bootstrap_servers)
     )
+    warmup_task = asyncio.create_task(_warm_up_embedder())
     logger.info("Starting %s (+ search index consumer)", settings.service_name)
     yield
-    consumer_task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await consumer_task
+    for task in (consumer_task, warmup_task):
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 def create_app() -> FastAPI:

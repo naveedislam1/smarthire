@@ -74,14 +74,10 @@ async def test_search_jobs_requires_token(client: AsyncClient) -> None:
 async def test_search_jobs_empty_query_rejected(
     client: AsyncClient, candidate_headers: Headers
 ) -> None:
-    resp = await client.get(
-        "/api/v1/search/jobs", params={"q": "   "}, headers=candidate_headers
-    )
+    resp = await client.get("/api/v1/search/jobs", params={"q": "   "}, headers=candidate_headers)
     assert resp.status_code in (400, 422)
 
-    resp = await client.get(
-        "/api/v1/search/jobs", headers=candidate_headers
-    )
+    resp = await client.get("/api/v1/search/jobs", headers=candidate_headers)
     assert resp.status_code in (400, 422)
 
 
@@ -114,8 +110,24 @@ async def test_search_candidates_ok_for_recruiter(
 
 
 @pytest.mark.parametrize("path", ["/api/v1/search/candidates"])
-async def test_search_candidates_requires_token(
-    client: AsyncClient, path: str
-) -> None:
+async def test_search_candidates_requires_token(client: AsyncClient, path: str) -> None:
     resp = await client.get(path, params={"q": "python"})
     assert resp.status_code == 401
+
+
+async def test_vector_db_outage_is_a_503_not_a_500(
+    client: AsyncClient, candidate_headers: Headers, monkeypatch
+) -> None:
+    """Qdrant down → clear 503 (retryable), never an unhandled 500."""
+
+    class Broken:
+        def query_points(self, **_):
+            raise ConnectionError("qdrant unreachable")
+
+    from app.dependencies import get_client_dep
+
+    client._transport.app.dependency_overrides[get_client_dep] = lambda: Broken()
+    resp = await client.get(
+        "/api/v1/search/jobs", params={"q": "python"}, headers=candidate_headers
+    )
+    assert resp.status_code == 503, resp.text

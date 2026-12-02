@@ -30,6 +30,14 @@ celery_app.conf.update(
     worker_prefetch_multiplier=1,
     task_default_queue="notifications.email",
     broker_connection_retry_on_startup=True,
+    # Fail fast when the broker is down so the Kafka consumer is never stuck on it.
+    broker_connection_timeout=2,
+    task_publish_retry_policy={
+        "max_retries": 1,
+        "interval_start": 0,
+        "interval_step": 0.2,
+        "interval_max": 0.5,
+    },
 )
 
 

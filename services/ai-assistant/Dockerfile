@@ -14,5 +14,5 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 WORKDIR /repo/services/ai-assistant
 EXPOSE 8009
-CMD ["uv", "run", "--no-sync", "--package", "smarthire-ai-assistant", \
-     "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8009"]
+# Migrate this service's own database, then serve (idempotent; safe on every start).
+CMD ["sh", "-c", "uv run --no-sync --package smarthire-ai-assistant alembic upgrade head && exec uv run --no-sync --package smarthire-ai-assistant uvicorn app.main:app --host 0.0.0.0 --port 8009"]

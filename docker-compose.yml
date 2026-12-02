@@ -220,6 +220,7 @@ services:
       JWT_PRIVATE_KEY_PATH: /keys/jwt_private.pem
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    # Only auth signs tokens: it alone gets the private key.
     volumes: ["./keys:/keys:ro"]
     ports: ["8001:8001"]
     restart: unless-stopped
@@ -233,7 +234,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@candidates-db:5432/candidates
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    volumes: ["./keys:/keys:ro"]
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro"]
     ports: ["8002:8002"]
     restart: unless-stopped
 
@@ -247,7 +248,7 @@ services:
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       TEMPORAL_HOST: temporal:7233
-    volumes: ["./keys:/keys:ro"]
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro"]
     ports: ["8003:8003"]
     restart: unless-stopped
 
@@ -272,7 +273,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@applications-db:5432/applications
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    volumes: ["./keys:/keys:ro"]
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro"]
     ports: ["8004:8004"]
     restart: unless-stopped
 
@@ -285,7 +286,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://smarthire:smarthire@scoring-db:5432/scoring
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    volumes: ["./keys:/keys:ro"]
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro"]
     ports: ["8005:8005"]
     restart: unless-stopped
 
@@ -306,7 +307,7 @@ services:
       # The consumer queues each email on RabbitMQ; notifications-worker sends it.
       EMAIL_DELIVERY: celery
       CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
-    volumes: ["./keys:/keys:ro"]
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro"]
     ports: ["8006:8006"]
     restart: unless-stopped
 
@@ -337,7 +338,7 @@ services:
       MONGO_URL: mongodb://mongo:27017
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    volumes: ["./keys:/keys:ro"]
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro"]
     ports: ["8007:8007"]
     restart: unless-stopped
 
@@ -349,7 +350,8 @@ services:
       QDRANT_URL: http://qdrant:6333
       JWT_PUBLIC_KEY_PATH: /keys/jwt_public.pem
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-    volumes: ["./keys:/keys:ro"]
+      FASTEMBED_CACHE_PATH: /cache/fastembed
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro", "fastembed-cache:/cache/fastembed"]
     ports: ["8008:8008"]
     restart: unless-stopped
 
@@ -370,7 +372,9 @@ services:
       QDRANT_URL: http://qdrant:6333
       LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-    volumes: ["./keys:/keys:ro"]
+      # The embedding model is downloaded once and kept across container restarts.
+      FASTEMBED_CACHE_PATH: /cache/fastembed
+    volumes: ["./keys/jwt_public.pem:/keys/jwt_public.pem:ro", "fastembed-cache:/cache/fastembed"]
     ports: ["8009:8009"]
     restart: unless-stopped
 
@@ -389,5 +393,9 @@ services:
       SEARCH_SERVICE_URL: http://search:8008
       AI_ASSISTANT_SERVICE_URL: http://ai-assistant:8009
       REDIS_URL: redis://redis:6379/0
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
     ports: ["8080:8080"]
     restart: unless-stopped
+
+volumes:
+  fastembed-cache:

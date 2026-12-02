@@ -16,7 +16,7 @@ from smarthire_common.observability import setup_telemetry
 from sqlalchemy import text
 
 from app.config import settings
-from app.consumers import run_notifications_consumer
+from app.consumers import run_notifications_consumer, run_requeue_loop
 from app.database import engine
 from app.router import router as notifications_router
 
@@ -29,11 +29,13 @@ async def lifespan(_: FastAPI):
     consumer_task = asyncio.create_task(
         run_notifications_consumer(settings.kafka_bootstrap_servers)
     )
+    requeue_task = asyncio.create_task(run_requeue_loop())
     logger.info("Starting %s (+ notifications consumer)", settings.service_name)
     yield
-    consumer_task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await consumer_task
+    for task in (consumer_task, requeue_task):
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
     await engine.dispose()
 
 

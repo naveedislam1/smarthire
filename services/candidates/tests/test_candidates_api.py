@@ -245,3 +245,26 @@ async def test_upserted_event_carries_resume_text(
     payloads = [r.payload["data"] for r in rows]
     assert payloads[0]["resume_text"] is None  # registered, no resume yet
     assert "Python engineer" in payloads[-1]["resume_text"]
+
+
+def test_profile_read_model_accepts_more_skills_than_the_input_limit() -> None:
+    """Resume parsing can merge many skills; reading them back must not fail."""
+    import uuid
+    from datetime import UTC, datetime
+
+    import pytest
+    from app.schemas import CandidateProfileRead, CandidateProfileUpsert
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        CandidateProfileUpsert(skills=[f"s{i}" for i in range(101)])
+    row = CandidateProfileRead.model_validate(
+        {
+            "id": uuid.uuid4(),
+            "candidate_id": uuid.uuid4(),
+            "skills": [f"s{i}" for i in range(500)],
+            "created_at": datetime.now(UTC),
+            "updated_at": datetime.now(UTC),
+        }
+    )
+    assert len(row.skills) == 500
