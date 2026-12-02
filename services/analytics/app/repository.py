@@ -8,7 +8,14 @@ Postgres (prod). ``func.date`` works on both; time-to-hire is computed in Python
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import ApplicationFact, CandidateFact, JobFact, SystemErrorFact, UserFact
+from app.models import (
+    ApplicationFact,
+    AssistantFact,
+    CandidateFact,
+    JobFact,
+    SystemErrorFact,
+    UserFact,
+)
 
 _PUBLISHED_STATUSES = ("published", "ready")
 
@@ -140,4 +147,41 @@ class AnalyticsRepository:
             "failed_workflows": failed_workflows,
             "system_errors": sum(system_errors_by_consumer.values()),
             "system_errors_by_consumer": system_errors_by_consumer,
+            "ai_assistant_usage": await self.assistant_usage(),
+        }
+
+    async def assistant_usage(self) -> dict:
+        """Part B metric: AI assistant usage (queries by role, summaries, per kind)."""
+        session = self.session
+        by_role = dict(
+            (
+                await session.execute(
+                    select(AssistantFact.role, func.count()).group_by(AssistantFact.role)
+                )
+            ).all()
+        )
+        by_kind = dict(
+            (
+                await session.execute(
+                    select(AssistantFact.kind, func.count())
+                    .group_by(AssistantFact.kind)
+                    .order_by(AssistantFact.kind)
+                )
+            ).all()
+        )
+        summaries = (
+            await session.scalar(
+                select(func.count())
+                .select_from(AssistantFact)
+                .where(
+                    AssistantFact.kind == "resume_summary",
+                    AssistantFact.status == "succeeded",
+                )
+            )
+        ) or 0
+        return {
+            "recruiter_queries": by_role.get("recruiter", 0),
+            "candidate_queries": by_role.get("candidate", 0),
+            "summaries_generated": summaries,
+            "by_kind": by_kind,
         }
