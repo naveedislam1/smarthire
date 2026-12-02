@@ -219,3 +219,29 @@ async def test_resume_rejects_bad_files(client: AsyncClient, candidate_headers: 
     assert empty.status_code == 422
     missing = await client.get(f"/api/v1/candidates/{cid}/resume", headers=candidate_headers)
     assert missing.status_code == 404
+
+
+async def test_upserted_event_carries_resume_text(
+    client: AsyncClient, candidate_headers: Headers, db_session
+) -> None:
+    """candidate.upserted carries the (truncated) resume text for the AI assistant."""
+    from smarthire_common.events import CANDIDATE_UPSERTED, OutboxEvent
+    from sqlalchemy import select
+
+    cid = (await _register(client, candidate_headers))["id"]
+    resp = await client.put(
+        f"/api/v1/candidates/{cid}/resume",
+        files={"file": ("cv.docx", _docx("Python engineer with 4 years"), "application/x")},
+        headers=candidate_headers,
+    )
+    assert resp.status_code == 200, resp.text
+    rows = (
+        await db_session.scalars(
+            select(OutboxEvent)
+            .where(OutboxEvent.type == CANDIDATE_UPSERTED)
+            .order_by(OutboxEvent.created_at)
+        )
+    ).all()
+    payloads = [r.payload["data"] for r in rows]
+    assert payloads[0]["resume_text"] is None  # registered, no resume yet
+    assert "Python engineer" in payloads[-1]["resume_text"]

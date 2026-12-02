@@ -31,6 +31,9 @@ def _job_payload(job: Job) -> dict:
         "hiring_stages": list(job.hiring_stages or []),
         "min_experience_years": job.min_experience_years,
         "mandatory_skills": list(job.mandatory_skills or []),
+        # Part B (ai-assistant): JD text + owner for JD optimization / ownership checks.
+        "description": job.description,
+        "recruiter_id": str(job.recruiter_id) if job.recruiter_id else None,
     }
 
 
