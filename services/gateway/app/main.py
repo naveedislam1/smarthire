@@ -46,6 +46,12 @@ def create_app() -> FastAPI:
         "notifications": Upstream("notifications", settings.notifications_service_url),
         "analytics": Upstream("analytics", settings.analytics_service_url),
         "search": Upstream("search", settings.search_service_url),
+        "assistant": Upstream(
+            "ai-assistant",
+            settings.ai_assistant_service_url,
+            timeout_seconds=settings.ai_assistant_timeout_seconds,
+            stream=True,
+        ),
     }
 
     @app.get("/health", tags=["meta"])

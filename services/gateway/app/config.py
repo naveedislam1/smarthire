@@ -21,6 +21,9 @@ class GatewaySettings(BaseSettings):
     notifications_service_url: str = "http://localhost:8006"
     analytics_service_url: str = "http://localhost:8007"
     search_service_url: str = "http://localhost:8008"
+    ai_assistant_service_url: str = "http://localhost:8009"
+    # LLM answers can take minutes; SSE responses are streamed, not buffered.
+    ai_assistant_timeout_seconds: float = 300.0
 
     # Resilience
     request_timeout_seconds: float = 5.0
